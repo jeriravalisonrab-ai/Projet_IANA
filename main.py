@@ -19,3 +19,8 @@ def creer_grille_alea(longueur=10, largeur=10):
         for colonne in range(longueur):
             grille[ligne][colonne] = random.randint(0, 1)
     return grille
+
+
+def verif_case(grille, ligne, colonne):
+    """Renvoie True si la case (ligne, colonne) existe dans la grille."""
+    return 0 <= ligne < len(grille) and 0 <= colonne < len(grille[0])
