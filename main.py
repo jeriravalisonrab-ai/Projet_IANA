@@ -10,3 +10,12 @@ def creer_grille(longueur, largeur):
         ligne = [0] * longueur        # chaque ligne contient "longueur" cellules mortes
         grille.append(ligne)
     return grille
+
+
+def creer_grille_alea(longueur=10, largeur=10):
+    """Crée une grille 10 x 10 (par défaut) avec des cellules au hasard."""
+    grille = creer_grille(longueur, largeur)
+    for ligne in range(largeur):
+        for colonne in range(longueur):
+            grille[ligne][colonne] = random.randint(0, 1)
+    return grille
