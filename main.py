@@ -38,3 +38,10 @@ def decision(cellule, nb_voisins):
         if nb_voisins == 3:
             return 1                          # naissance
         return 0
+
+def jeu(grille):
+    """Renvoie False s'il n'y a plus de cellules vivantes, True sinon."""
+    for ligne in grille:
+        if 1 in ligne:
+            return True
+    return False
