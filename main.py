@@ -24,3 +24,24 @@ def creer_grille_alea(longueur=10, largeur=10):
 def verif_case(grille, ligne, colonne):
     """Renvoie True si la case (ligne, colonne) existe dans la grille."""
     return 0 <= ligne < len(grille) and 0 <= colonne < len(grille[0])
+
+
+def decision(cellule, nb_voisins):
+    """Renvoie 1 si la cellule est vivante à la prochaine génération, sinon 0."""
+    if cellule == 1:                          # cellule vivante
+        if nb_voisins < 2:
+            return 0                          # mort par isolement
+        if nb_voisins > 3:
+            return 0                          # mort par surpopulation
+        return 1                              # survie (2 ou 3 voisins)
+    else:                                     # cellule morte
+        if nb_voisins == 3:
+            return 1                          # naissance
+        return 0
+
+def jeu(grille):
+    """Renvoie False s'il n'y a plus de cellules vivantes, True sinon."""
+    for ligne in grille:
+        if 1 in ligne:
+            return True
+    return False
