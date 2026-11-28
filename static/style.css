@@ -337,3 +337,6 @@ canvas {
     width: 100%;
   }
 }
+.topbar button {
+  flex: 0 0 auto;
+}
