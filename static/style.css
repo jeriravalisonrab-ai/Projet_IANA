@@ -1,0 +1,185 @@
+:root {
+  --fond: #f4f6f9;
+  --carte: #ffffff;
+  --texte: #1a202c;
+  --bordure: #cbd5e1;
+  --primaire: #1d4ed8;
+  --primaire-survol: #1e40af;
+  --focus: #f59e0b;
+  --erreur: #b91c1c;
+  --info: #047857;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, sans-serif;
+  background-color: var(--fond);
+  color: var(--texte);
+  line-height: 1.5;
+}
+
+header {
+  text-align: center;
+  padding: 1rem;
+  background: var(--carte);
+  border-bottom: 1px solid var(--bordure);
+}
+
+header h1 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+#message {
+  margin: 0.5rem 0 0;
+  min-height: 1.5rem;
+  font-weight: 600;
+  color: var(--info);
+}
+
+#message.erreur {
+  color: var(--erreur);
+}
+
+.conteneur {
+  display: flex;
+  gap: 1.5rem;
+  padding: 1.5rem;
+  max-width: 1200px;
+  margin: 0 auto;
+  align-items: flex-start;
+}
+
+.panneau {
+  width: 300px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.bloc {
+  background: var(--carte);
+  padding: 1rem;
+  border-radius: 8px;
+  border: 1px solid var(--bordure);
+}
+
+.bloc h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.05rem;
+  border-bottom: 1px solid var(--bordure);
+  padding-bottom: 0.25rem;
+}
+
+.groupe-boutons {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+button {
+  flex: 1;
+  padding: 0.5rem 0.75rem;
+  background: var(--primaire);
+  color: #ffffff;
+  border: none;
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:hover {
+  background: var(--primaire-survol);
+}
+
+/* Accessibilité : focus bien visible au clavier */
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+label {
+  display: block;
+  margin-bottom: 0.5rem;
+  font-size: 0.95rem;
+}
+
+input[type="range"],
+input[type="number"],
+select {
+  width: 100%;
+  padding: 0.4rem;
+  border: 1px solid var(--bordure);
+  border-radius: 4px;
+  margin-top: 0.2rem;
+}
+
+.taille-grille button {
+  width: 100%;
+  margin-top: 0.5rem;
+}
+
+.legende ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.legende li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.4rem;
+}
+
+.pastille {
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  border: 1px solid #94a3b8;
+  display: inline-block;
+}
+
+.pastille.morte { background: #ffffff; }
+.pastille.vivante { background: #1e293b; }
+.pastille.nee { background: #f97316; }
+
+.zone-canvas {
+  flex: 1;
+  background: var(--carte);
+  padding: 1rem;
+  border-radius: 8px;
+  border: 1px solid var(--bordure);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  overflow: auto;
+}
+
+canvas {
+  border: 1px solid #94a3b8;
+  touch-action: none; /* Évite le scroll sur téléphone lors du dessin au doigt */
+}
+
+/* Responsive : affichage sur téléphone */
+@media (max-width: 768px) {
+  .conteneur {
+    flex-direction: column-reverse;
+    padding: 0.75rem;
+  }
+
+  .panneau {
+    width: 100%;
+  }
+
+  .zone-canvas {
+    width: 100%;
+  }
+}

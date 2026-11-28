@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Jeu de la Vie</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Jeu de la Vie</h1>
+    <p id="message" role="status" aria-live="polite"></p>
+  </header>
+
+  <main class="conteneur">
+    <!-- Panneau de contrôle -->
+    <aside class="panneau" aria-label="Panneau de contrôle">
+      <section class="bloc">
+        <h2>Simulation</h2>
+        <div class="groupe-boutons">
+          <button id="btn-lecture" type="button">Lancer</button>
+          <button id="btn-pas" type="button">Pas à pas</button>
+        </div>
+        <label for="vitesse">Vitesse :</label>
+        <input id="vitesse" type="range" min="1" max="20" value="5">
+      </section>
+
+      <section class="bloc">
+        <h2>Grille</h2>
+        <div class="groupe-boutons">
+          <button id="btn-alea" type="button">Au hasard</button>
+          <button id="btn-vider" type="button">Vider</button>
+        </div>
+
+        <div class="taille-grille">
+          <label for="colonnes">Colonnes :
+            <input id="colonnes" type="number" min="3" max="80" value="30">
+          </label>
+          <label for="lignes">Lignes :
+            <input id="lignes" type="number" min="3" max="80" value="20">
+          </label>
+          <button id="btn-taille" type="button">Appliquer la taille</button>
+        </div>
+      </section>
+
+      <section class="bloc">
+        <h2>Motifs prédéfinis</h2>
+        <label for="motif">Choisir un motif :</label>
+        <select id="motif">
+          <option value="">-- Sélectionner --</option>
+          <option value="planeur">Planeur</option>
+          <option value="clignotant">Clignotant</option>
+          <option value="crapaud">Crapaud</option>
+        </select>
+      </section>
+
+      <section class="bloc statistiques">
+        <h2>Statistiques</h2>
+        <p>Génération : <strong id="stat-gen">0</strong></p>
+        <p>Cellules vivantes : <strong id="stat-vivantes">0</strong></p>
+      </section>
+
+      <section class="bloc legende">
+        <h2>Légende</h2>
+        <ul>
+          <li><span class="pastille morte"></span> Cellule morte</li>
+          <li><span class="pastille vivante"></span> Cellule vivante</li>
+          <li><span class="pastille nee"></span> Cellule nouvellement née</li>
+        </ul>
+      </section>
+    </aside>
+
+    <!-- Zone d'affichage de la grille -->
+    <section class="zone-canvas" aria-label="Grille du jeu">
+      <canvas id="canvas"></canvas>
+    </section>
+  </main>
+
+  <script src="dessin.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
