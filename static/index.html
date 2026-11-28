@@ -74,6 +74,18 @@
     <section class="zone-canvas" aria-label="Grille du jeu">
       <canvas id="canvas"></canvas>
     </section>
+
+    <section class="bloc legende">
+        <h2>Légende</h2>
+        <ul>
+          <li><span class="pastille morte"></span> Cellule morte</li>
+          <li><span class="pastille vivante" id="pastille-vivante"></span> Cellule vivante</li>
+          <li><span class="pastille nee"></span> Cellule nouvellement née</li>
+        </ul>
+        <label for="couleur-cellules">Couleur des cellules :
+          <input type="color" id="couleur-cellules" value="#1e293b">
+        </label>
+      </section>
   </main>
 
   <script src="dessin.js"></script>

@@ -38,6 +38,14 @@ function redessiner() {
   const nbColonnes = grille[0].length;
   const taille = calculerTaille();
 
+  // Récupérer la couleur choisie par l'utilisateur (ou bleu nuit par défaut)
+  const selecteurCouleur = document.getElementById("couleur-cellules");
+  const couleurVivante = selecteurCouleur ? selecteurCouleur.value : "#1e293b";
+
+  // Synchroniser la couleur de la pastille dans la légende
+  const pastilleVivante = document.getElementById("pastille-vivante");
+  if (pastilleVivante) pastilleVivante.style.backgroundColor = couleurVivante;
+
   canvas.width = nbColonnes * taille;
   canvas.height = nbLignes * taille;
 
@@ -50,8 +58,8 @@ function redessiner() {
 
       if (estVivante) {
         vivantes++;
-        // Cellule nouvellement née en orange, sinon couleur standard
-        ctx.fillStyle = etaitMorte ? "#f97316" : "#1e293b";
+        // Cellule nouvellement née en orange, sinon couleur choisie
+        ctx.fillStyle = etaitMorte ? "#f97316" : couleurVivante;
       } else {
         ctx.fillStyle = "#ffffff";
       }
@@ -90,8 +98,13 @@ function message(texte, erreur = false) {
 // Redessiner automatiquement si la fenêtre change de taille
 window.addEventListener("resize", redessiner);
 
-// Affichage initial avec la grille de test
+// Affichage initial et écoute du sélecteur de couleur
 window.addEventListener("DOMContentLoaded", () => {
+  const selecteurCouleur = document.getElementById("couleur-cellules");
+  if (selecteurCouleur) {
+    selecteurCouleur.addEventListener("input", redessiner);
+  }
+
   redessiner();
   message("Interface prête.");
 });
