@@ -124,5 +124,4 @@ window.addEventListener("DOMContentLoaded", () => {
   }
 
   redessiner();
-  message("Interface prête.");
 });
