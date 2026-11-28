@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Jeu de la Vie — Automate Cellulaire</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-gauche">
+      <span class="logo-icone" aria-hidden="true">❖</span>
+      <div>
+        <h1>Jeu de la Vie</h1>
+        <p class="sous-titre">Automate cellulaire de John Conway programmé par un groupe d' etudiant de L2 informatique</p>
+      </div>
+    </div>
+
+    <p id="message" role="status" aria-live="polite"></p>
+
+    <button id="btn-theme" type="button" class="btn-secondaire" aria-label="Changer de thème">
+      ☀️ Mode clair
+    </button>
+  </header>
+
+  <main class="conteneur">
+    <!-- Panneau de contrôle à gauche -->
+    <aside class="panneau" aria-label="Panneau de contrôle">
+      <section class="carte">
+        <h2>Simulation</h2>
+        <div class="groupe-boutons">
+          <button id="btn-lecture" type="button" class="btn-primaire">▶ Lancer</button>
+          <button id="btn-pas" type="button" class="btn-secondaire">⏭ Pas à pas</button>
+        </div>
+
+        <div class="champ">
+          <label for="vitesse">Vitesse de lecture</label>
+          <input id="vitesse" type="range" min="1" max="20" value="5">
+        </div>
+      </section>
+
+      <section class="carte">
+        <h2>Configuration de la grille</h2>
+        <div class="groupe-boutons">
+          <button id="btn-alea" type="button" class="btn-secondaire">🎲 Au hasard</button>
+          <button id="btn-vider" type="button" class="btn-danger">🗑 Vider</button>
+        </div>
+
+        <div class="grille-inputs">
+          <div class="champ">
+            <label for="colonnes">Colonnes</label>
+            <input id="colonnes" type="number" min="3" max="80" value="10">
+          </div>
+          <div class="champ">
+            <label for="lignes">Lignes</label>
+            <input id="lignes" type="number" min="3" max="80" value="10">
+          </div>
+        </div>
+        <button id="btn-taille" type="button" class="btn-secondaire pleine-largeur">
+          Appliquer la taille
+        </button>
+      </section>
+
+      <section class="carte">
+        <h2>Motifs prédéfinis</h2>
+        <div class="champ">
+          <label for="motif">Insérer une structure</label>
+          <select id="motif">
+            <option value="">-- Choisir un motif --</option>
+            <option value="planeur">Planeur (Glider)</option>
+            <option value="clignotant">Clignotant (Blinker)</option>
+            <option value="crapaud">Crapaud (Toad)</option>
+          </select>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Zone centrale avec le canvas -->
+    <section class="zone-canvas" aria-label="Grille du jeu">
+      <div class="cadre-canvas">
+        <canvas id="canvas"></canvas>
+      </div>
+    </section>
+
+    <!-- Colonne droite : Statistiques et Légende -->
+    <aside class="panneau-droit">
+      <section class="carte">
+        <h2>Statistiques</h2>
+        <div class="stats-grille">
+          <div class="stat-boite">
+            <span class="stat-label">Génération</span>
+            <strong id="stat-gen" class="stat-valeur">0</strong>
+          </div>
+          <div class="stat-boite">
+            <span class="stat-label">Vivantes</span>
+            <strong id="stat-vivantes" class="stat-valeur">0</strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="carte legende">
+        <h2>Légende & Apparence</h2>
+        <ul>
+          <li><span class="pastille morte" id="pastille-morte"></span> Cellule morte</li>
+          <li><span class="pastille vivante" id="pastille-vivante"></span> Cellule vivante</li>
+          <li><span class="pastille nee"></span> Cellule nouvellement née</li>
+        </ul>
+
+        <div class="champ-couleur">
+          <label for="couleur-cellules">Couleur des cellules</label>
+          <input type="color" id="couleur-cellules" value="#38bdf8">
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <script src="dessin.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
