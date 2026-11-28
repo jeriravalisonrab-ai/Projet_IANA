@@ -1,10 +1,15 @@
 // Variables globales partagées avec script.js (Membre 4)
 let grille = [
-  [0, 1, 0, 0, 0],
-  [0, 0, 1, 0, 0],
-  [1, 1, 1, 0, 0],
-  [0, 0, 0, 0, 0],
-  [0, 0, 0, 0, 0]
+  [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  [0, 0, 1, 0, 0, 0, 0, 0, 0, 0],
+  [0, 0, 0, 1, 0, 0, 0, 0, 0, 0],
+  [0, 1, 1, 1, 0, 0, 0, 0, 0, 0],
+  [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 ];
 let grillePrecedente = null;
 let generation = 0;
@@ -13,17 +18,17 @@ let generation = 0;
  * Calcule la taille optimale d'une case (en pixels) selon l'écran et la grille.
  */
 function calculerTaille() {
-  if (!grille || grille.length === 0) return 20;
+  if (!grille || grille.length === 0) return 24;
 
   const nbLignes = grille.length;
   const nbColonnes = grille[0].length;
   const zone = document.querySelector(".zone-canvas");
 
-  const largeurDispo = zone ? zone.clientWidth - 32 : window.innerWidth - 40;
-  const hauteurDispo = Math.max(300, window.innerHeight - 200);
+  const largeurDispo = zone ? zone.clientWidth - 48 : window.innerWidth - 40;
+  const hauteurDispo = Math.max(360, window.innerHeight - 180);
 
   const tailleMax = Math.floor(Math.min(largeurDispo / nbColonnes, hauteurDispo / nbLignes));
-  return Math.max(8, Math.min(tailleMax, 40));
+  return Math.max(10, Math.min(tailleMax, 44));
 }
 
 /**
@@ -38,9 +43,13 @@ function redessiner() {
   const nbColonnes = grille[0].length;
   const taille = calculerTaille();
 
-  // Récupérer la couleur choisie par l'utilisateur (ou bleu nuit par défaut)
+  const estModeClair = document.body.classList.contains("theme-clair");
+  const couleurMorte = estModeClair ? "#ffffff" : "#0f172a";
+  const couleurQuadrillage = estModeClair ? "#cbd5e1" : "#1e293b";
+
+  // Récupérer la couleur choisie par l'utilisateur
   const selecteurCouleur = document.getElementById("couleur-cellules");
-  const couleurVivante = selecteurCouleur ? selecteurCouleur.value : "#1e293b";
+  const couleurVivante = selecteurCouleur ? selecteurCouleur.value : "#38bdf8";
 
   // Synchroniser la couleur de la pastille dans la légende
   const pastilleVivante = document.getElementById("pastille-vivante");
@@ -58,16 +67,15 @@ function redessiner() {
 
       if (estVivante) {
         vivantes++;
-        // Cellule nouvellement née en orange, sinon couleur choisie
         ctx.fillStyle = etaitMorte ? "#f97316" : couleurVivante;
       } else {
-        ctx.fillStyle = "#ffffff";
+        ctx.fillStyle = couleurMorte;
       }
 
       ctx.fillRect(c * taille, l * taille, taille, taille);
 
       // Quadrillage
-      ctx.strokeStyle = "#cbd5e1";
+      ctx.strokeStyle = couleurQuadrillage;
       ctx.lineWidth = 1;
       ctx.strokeRect(c * taille, l * taille, taille, taille);
     }
@@ -95,14 +103,24 @@ function message(texte, erreur = false) {
   }
 }
 
-// Redessiner automatiquement si la fenêtre change de taille
 window.addEventListener("resize", redessiner);
 
-// Affichage initial et écoute du sélecteur de couleur
 window.addEventListener("DOMContentLoaded", () => {
+  // Écoute du sélecteur de couleur
   const selecteurCouleur = document.getElementById("couleur-cellules");
   if (selecteurCouleur) {
     selecteurCouleur.addEventListener("input", redessiner);
+  }
+
+  // Écoute du bouton thème sombre / clair
+  const btnTheme = document.getElementById("btn-theme");
+  if (btnTheme) {
+    btnTheme.addEventListener("click", () => {
+      document.body.classList.toggle("theme-clair");
+      const estClair = document.body.classList.contains("theme-clair");
+      btnTheme.textContent = estClair ? "🌙 Mode sombre" : "☀️ Mode clair";
+      redessiner();
+    });
   }
 
   redessiner();
