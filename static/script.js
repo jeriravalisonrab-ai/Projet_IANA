@@ -91,6 +91,12 @@ function lancer() {
   boucle();
 }
 
+function arreter() {
+  enMarche = false;
+  clearTimeout(minuteur);
+  $("btn-lecture").textContent = "Lancer";
+}
+
 function message(texte, erreur = false) {
   const m = $("message");
   m.textContent = texte;
