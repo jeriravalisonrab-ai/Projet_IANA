@@ -91,6 +91,10 @@ function lancer() {
   boucle();
 }
 
+function delai() {
+  return 1100 - $("vitesse").value * 100;   // vitesse 1..10 -> 1000..100 ms
+}
+
 function arreter() {
   enMarche = false;
   clearTimeout(minuteur);
