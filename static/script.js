@@ -79,6 +79,18 @@ function redessiner() {
   $("stat-vivantes").textContent = vivantes;
 }
 
+function lancer() {
+  if (enMarche) return;
+  if (!grille.some((l) => l.includes(1))) {
+    message("La grille est vide : dessinez des cellules ou cliquez sur « Au hasard ».");
+    return;
+  }
+  enMarche = true;
+  message("");
+  $("btn-lecture").textContent = "Pause";
+  boucle();
+}
+
 function message(texte, erreur = false) {
   const m = $("message");
   m.textContent = texte;
