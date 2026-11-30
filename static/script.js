@@ -1,4 +1,38 @@
 // ---------------------------------------------------------------
+// État de l'application
+// ---------------------------------------------------------------
+let grille = [];          
+let precedente = null;    // grille de la génération d'avant (pour repérer les naissances)
+let generation = 0;
+let enMarche = false;
+let minuteur = null;
+let requeteEnCours = false;
+let valeurPinceau = 1;
+let tailleCase = 20;
+
+const $ = (id) => document.getElementById(id);
+const canvas = $("grille");
+const ctx = canvas.getContext("2d");
+
+const COULEURS = { vivante: "#2b3a9f", nee: "#f0a030", morte: "#f8fafb", trait: "#dde4e8" };
+
+const MOTIFS = {
+  planeur: [[0, 1, 0], [0, 0, 1], [1, 1, 1]],
+  clignotant: [[1, 1, 1]],
+  crapaud: [[0, 1, 1, 1], [1, 1, 1, 0]],
+};
+
+// ---------------------------------------------------------------
+// Dialogue avec le serveur Flask
+// ---------------------------------------------------------------
+async function api(url, options) {
+  const r = await fetch(url, options);
+  const donnees = await r.json();
+  if (!r.ok) throw new Error(donnees.erreur || "Erreur serveur");
+  return donnees;
+}
+
+// ---------------------------------------------------------------
 // Dessin
 // ---------------------------------------------------------------
 function calculerTaille() {
