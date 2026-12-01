@@ -36,3 +36,13 @@ def reponse(grille):
     """Format de réponse commun à toutes les routes."""
     vivantes = sum(sum(ligne) for ligne in grille)
     return jsonify(grille=grille, vivantes=vivantes, en_vie=jeu(grille))
+
+def lire_taille(nom):
+    """Lit un entier dans l'URL et vérifie qu'il est dans les bornes."""
+    try:
+        valeur = int(request.args.get(nom, 20))
+    except ValueError:
+        raise ValueError(f"« {nom} » doit être un nombre entier")
+    if not TAILLE_MIN <= valeur <= TAILLE_MAX:
+        raise ValueError(f"« {nom} » doit être entre {TAILLE_MIN} et {TAILLE_MAX}")
+    return valeur
