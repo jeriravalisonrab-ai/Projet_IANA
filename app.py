@@ -15,3 +15,18 @@ app = Flask(__name__, static_folder="static", static_url_path="/static")
 
 TAILLE_MIN = 3
 TAILLE_MAX = 80
+
+def grille_valide(grille):
+    """Vérifie que la grille reçue du navigateur est correcte."""
+    if not isinstance(grille, list) or len(grille) < TAILLE_MIN:
+        return False
+    if len(grille) > TAILLE_MAX:
+        return False
+    if not all(isinstance(ligne, list) for ligne in grille):
+        return False
+    largeur = len(grille[0])
+    if not TAILLE_MIN <= largeur <= TAILLE_MAX:
+        return False
+    return all(
+        len(ligne) == largeur and all(c in (0, 1) for c in ligne)
+        for ligne in grille)
