@@ -30,3 +30,9 @@ def grille_valide(grille):
     return all(
         len(ligne) == largeur and all(c in (0, 1) for c in ligne)
         for ligne in grille)
+
+
+def reponse(grille):
+    """Format de réponse commun à toutes les routes."""
+    vivantes = sum(sum(ligne) for ligne in grille)
+    return jsonify(grille=grille, vivantes=vivantes, en_vie=jeu(grille))
