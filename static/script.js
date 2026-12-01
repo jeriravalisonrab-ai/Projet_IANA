@@ -79,6 +79,17 @@ function redessiner() {
   $("stat-vivantes").textContent = vivantes;
 }
 
+// ---------------------------------------------------------------
+// Dessiner à la souris / au doigt
+// ---------------------------------------------------------------
+function caseSousPointeur(e) {
+  const r = canvas.getBoundingClientRect();
+  const c = Math.floor((e.clientX - r.left) / tailleCase);
+  const l = Math.floor((e.clientY - r.top) / tailleCase);
+  if (l < 0 || c < 0 || l >= grille.length || c >= grille[0].length) return null;
+  return [l, c];
+}
+
 function lancer() {
   if (enMarche) return;
   if (!grille.some((l) => l.includes(1))) {
@@ -106,3 +117,26 @@ function message(texte, erreur = false) {
   m.textContent = texte;
   m.classList.toggle("erreur", erreur);
 }
+
+function peindre(e) {
+  const pos = caseSousPointeur(e);
+  if (!pos) return;
+  const [l, c] = pos;
+  if (grille[l][c] !== valeurPinceau) {
+    grille[l][c] = valeurPinceau;
+    precedente = null;          // une modification manuelle efface la surbrillance
+    redessiner();
+  }
+}
+
+let enTrainDePeindre = false;
+canvas.addEventListener("pointerdown", (e) => {
+  const pos = caseSousPointeur(e);
+  if (!pos) return;
+  enTrainDePeindre = true;
+  canvas.setPointerCapture(e.pointerId);
+  valeurPinceau = grille[pos[0]][pos[1]] === 1 ? 0 : 1;   // inverse la case cliquée
+  peindre(e);
+});
+canvas.addEventListener("pointermove", (e) => { if (enTrainDePeindre) peindre(e); });
+canvas.addEventListener("pointerup", () => { enTrainDePeindre = false; });
