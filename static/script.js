@@ -79,6 +79,17 @@ function redessiner() {
   $("stat-vivantes").textContent = vivantes;
 }
 
+// ---------------------------------------------------------------
+// Dessiner à la souris / au doigt
+// ---------------------------------------------------------------
+function caseSousPointeur(e) {
+  const r = canvas.getBoundingClientRect();
+  const c = Math.floor((e.clientX - r.left) / tailleCase);
+  const l = Math.floor((e.clientY - r.top) / tailleCase);
+  if (l < 0 || c < 0 || l >= grille.length || c >= grille[0].length) return null;
+  return [l, c];
+}
+
 function lancer() {
   if (enMarche) return;
   if (!grille.some((l) => l.includes(1))) {
