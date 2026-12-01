@@ -46,3 +46,6 @@ def lire_taille(nom):
     if not TAILLE_MIN <= valeur <= TAILLE_MAX:
         raise ValueError(f"« {nom} » doit être entre {TAILLE_MIN} et {TAILLE_MAX}")
     return valeur
+
+def erreur(message, code=400):
+    return jsonify(erreur=message), code
