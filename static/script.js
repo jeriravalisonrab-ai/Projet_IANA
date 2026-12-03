@@ -90,6 +90,22 @@ function caseSousPointeur(e) {
   return [l, c];
 }
 
+async function nouvelleGrille(mode) {
+  arreter();
+  const colonnes = $("colonnes").value;
+  const lignes = $("lignes").value;
+  try {
+    const d = await api(`/api/grille?longueur=${colonnes}&largeur=${lignes}&mode=${mode}`);
+    grille = d.grille;
+    precedente = null;
+    generation = 0;
+    message(mode === "aleatoire" ? "" : "Cliquez sur la grille pour dessiner.");
+    redessiner();
+  } catch (e) {
+    message(e.message, true);
+  }
+}
+
 function lancer() {
   if (enMarche) return;
   if (!grille.some((l) => l.includes(1))) {
