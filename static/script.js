@@ -151,6 +151,12 @@ function delai() {
   return 1100 - $("vitesse").value * 100;   // vitesse 1..10 -> 1000..100 ms
 }
 
+async function boucle() {
+  if (!enMarche) return;
+  const ok = await pasSuivant();
+  if (ok && enMarche) minuteur = setTimeout(boucle, delai());
+}
+
 function arreter() {
   enMarche = false;
   clearTimeout(minuteur);
