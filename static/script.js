@@ -191,3 +191,29 @@ canvas.addEventListener("pointerdown", (e) => {
 });
 canvas.addEventListener("pointermove", (e) => { if (enTrainDePeindre) peindre(e); });
 canvas.addEventListener("pointerup", () => { enTrainDePeindre = false; });
+
+// ---------------------------------------------------------------
+// Boutons
+// ---------------------------------------------------------------
+$("btn-lecture").addEventListener("click", () => (enMarche ? arreter() : lancer()));
+$("btn-pas").addEventListener("click", () => { arreter(); pasSuivant(); });
+$("btn-alea").addEventListener("click", () => nouvelleGrille("aleatoire"));
+$("btn-vider").addEventListener("click", () => nouvelleGrille("vide"));
+$("btn-taille").addEventListener("click", () => nouvelleGrille("vide"));
+
+$("motif").addEventListener("change", (e) => {
+  const motif = MOTIFS[e.target.value];
+  e.target.value = "";
+  if (!motif) return;
+  arreter();
+  const l0 = Math.floor((grille.length - motif.length) / 2);
+  const c0 = Math.floor((grille[0].length - motif[0].length) / 2);
+  motif.forEach((ligne, i) => ligne.forEach((v, j) => { if (v) grille[l0 + i][c0 + j] = 1; }));
+  precedente = null;
+  message("");
+  redessiner();
+});
+
+window.addEventListener("resize", () => grille.length && redessiner());
+
+nouvelleGrille("aleatoire");
