@@ -118,6 +118,35 @@ function lancer() {
   boucle();
 }
 
+async function pasSuivant() {
+  if (requeteEnCours) return false;
+  requeteEnCours = true;
+  try {
+    const d = await api("/api/suivante", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ grille }),
+    });
+    precedente = grille;
+    grille = d.grille;
+    generation += 1;
+    redessiner();
+    if (!d.en_vie) {
+      message(`Plus aucune cellule vivante à la génération ${generation}.`);
+      arreter();
+      return false;
+    }
+    return true;
+  } catch (e) {
+    message(e.message, true);
+    arreter();
+    return false;
+  } finally {
+    requeteEnCours = false;
+  }
+}
+
+
 function delai() {
   return 1100 - $("vitesse").value * 100;   // vitesse 1..10 -> 1000..100 ms
 }
