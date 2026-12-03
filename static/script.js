@@ -118,8 +118,43 @@ function lancer() {
   boucle();
 }
 
+async function pasSuivant() {
+  if (requeteEnCours) return false;
+  requeteEnCours = true;
+  try {
+    const d = await api("/api/suivante", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ grille }),
+    });
+    precedente = grille;
+    grille = d.grille;
+    generation += 1;
+    redessiner();
+    if (!d.en_vie) {
+      message(`Plus aucune cellule vivante à la génération ${generation}.`);
+      arreter();
+      return false;
+    }
+    return true;
+  } catch (e) {
+    message(e.message, true);
+    arreter();
+    return false;
+  } finally {
+    requeteEnCours = false;
+  }
+}
+
+
 function delai() {
   return 1100 - $("vitesse").value * 100;   // vitesse 1..10 -> 1000..100 ms
+}
+
+async function boucle() {
+  if (!enMarche) return;
+  const ok = await pasSuivant();
+  if (ok && enMarche) minuteur = setTimeout(boucle, delai());
 }
 
 function arreter() {
@@ -156,3 +191,29 @@ canvas.addEventListener("pointerdown", (e) => {
 });
 canvas.addEventListener("pointermove", (e) => { if (enTrainDePeindre) peindre(e); });
 canvas.addEventListener("pointerup", () => { enTrainDePeindre = false; });
+
+// ---------------------------------------------------------------
+// Boutons
+// ---------------------------------------------------------------
+$("btn-lecture").addEventListener("click", () => (enMarche ? arreter() : lancer()));
+$("btn-pas").addEventListener("click", () => { arreter(); pasSuivant(); });
+$("btn-alea").addEventListener("click", () => nouvelleGrille("aleatoire"));
+$("btn-vider").addEventListener("click", () => nouvelleGrille("vide"));
+$("btn-taille").addEventListener("click", () => nouvelleGrille("vide"));
+
+$("motif").addEventListener("change", (e) => {
+  const motif = MOTIFS[e.target.value];
+  e.target.value = "";
+  if (!motif) return;
+  arreter();
+  const l0 = Math.floor((grille.length - motif.length) / 2);
+  const c0 = Math.floor((grille[0].length - motif[0].length) / 2);
+  motif.forEach((ligne, i) => ligne.forEach((v, j) => { if (v) grille[l0 + i][c0 + j] = 1; }));
+  precedente = null;
+  message("");
+  redessiner();
+});
+
+window.addEventListener("resize", () => grille.length && redessiner());
+
+nouvelleGrille("aleatoire");
