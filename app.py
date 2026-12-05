@@ -49,3 +49,36 @@ def lire_taille(nom):
 
 def erreur(message, code=400):
     return jsonify(erreur=message), code
+
+@app.get("/")
+def accueil():
+    return app.send_static_file("index.html")
+
+@app.get("/api/grille")
+def nouvelle_grille():
+    """?longueur=20&largeur=20&mode=vide|aleatoire"""
+    try:
+        longueur = lire_taille("longueur")
+        largeur = lire_taille("largeur")
+    except ValueError as e:
+        return erreur(str(e))
+
+    if request.args.get("mode") == "aleatoire":
+        grille = creer_grille_alea(longueur, largeur)
+    else:
+        grille = creer_grille(longueur, largeur)
+    return reponse(grille)
+
+
+@app.post("/api/suivante")
+def suivante():
+    """Corps JSON : {"grille": [[0,1,...], ...]} -> génération suivante."""
+    donnees = request.get_json(silent=True) or {}
+    grille = donnees.get("grille")
+    if not grille_valide(grille):
+        return erreur("Grille invalide (rectangulaire, de 0 et de 1, minimum 3 x 3)")
+    return reponse(generation_suivante(grille))
+
+
+if __name__ == "__main__":
+    app.run(debug=True)
