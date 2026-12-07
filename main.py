@@ -25,8 +25,10 @@ def verif_case(grille, ligne, colonne):
     """Renvoie True si la case (ligne, colonne) existe dans la grille."""
     return 0 <= ligne < len(grille) and 0 <= colonne < len(grille[0])
 
-def voisins_vivants(grille, ligne, colonne):
+def voisins_vivants(grille, ligne, colonne, torique=False):
     """Compte les voisins vivants autour d'une cellule (8 voisins maximum)."""
+    nb_lignes = len(grille)
+    nb_colonnes = len(grille[0])
     compteur = 0
     for d_ligne in (-1, 0, 1):
         for d_colonne in (-1, 0, 1):
@@ -34,7 +36,11 @@ def voisins_vivants(grille, ligne, colonne):
                 continue                      # on ne compte pas la cellule elle-même
             l = ligne + d_ligne
             c = colonne + d_colonne
-            if verif_case(grille, l, c):      # on vérifie que le voisin existe
+            if torique:
+                l %= nb_lignes
+                c %= nb_colonnes
+                compteur += grille[l][c]
+            elif verif_case(grille, l, c):    # on vérifie que le voisin existe
                 compteur += grille[l][c]      # 1 si vivant, 0 si mort
     return compteur
 
