@@ -75,16 +75,19 @@ def voisins_vivants(grille, ligne, colonne, torique=False):
     return compteur
 
 
-def decision(cellule, nb_voisins):
-    """Renvoie 1 si la cellule est vivante à la prochaine génération, sinon 0."""
+def decision(cellule, nb_voisins, naissance=(3,), survie=(2, 3)):
+    """Renvoie 1 si la cellule est vivante à la prochaine génération, sinon 0.
+
+    Par défaut ce sont les règles de Conway (naissance à 3 voisins,
+    survie à 2 ou 3 voisins). Les deux derniers arguments permettent
+    d'utiliser une autre règle.
+    """
     if cellule == 1:                          # cellule vivante
-        if nb_voisins < 2:
-            return 0                          # mort par isolement
-        if nb_voisins > 3:
-            return 0                          # mort par surpopulation
-        return 1                              # survie (2 ou 3 voisins)
+        if nb_voisins in survie:
+            return 1                          # survie
+        return 0                              # mort (isolement ou surpopulation)
     else:                                     # cellule morte
-        if nb_voisins == 3:
+        if nb_voisins in naissance:
             return 1                          # naissance
         return 0
 
