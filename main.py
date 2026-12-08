@@ -16,6 +16,20 @@ REGLES_PREDEFINIES = {
     "seeds": "B2/S",
 }
 
+
+def parse_regle(texte):
+    """Transforme un texte comme 'B3/S23' en (naissances, survies).
+
+    Renvoie deux ensembles de nombres de voisins.
+    Lève ValueError si le format n'est pas respecté.
+    """
+    correspondance = re.fullmatch(r"\s*B([0-8]*)/S([0-8]*)\s*", str(texte), re.IGNORECASE)
+    if correspondance is None:
+        raise ValueError("Règle invalide : utilisez le format B3/S23")
+    naissance = frozenset(int(c) for c in correspondance.group(1))
+    survie = frozenset(int(c) for c in correspondance.group(2))
+    return naissance, survie
+
 def creer_grille(longueur, largeur):
     """Crée une grille vide (que des 0). Minimum 3 x 3."""
     if longueur < 3 or largeur < 3:
