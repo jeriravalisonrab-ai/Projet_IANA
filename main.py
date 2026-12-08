@@ -96,15 +96,20 @@ def jeu(grille):
     return False
 
 
-def generation_suivante(grille):
-    """Calcule la nouvelle grille à partir de l'ancienne."""
+def generation_suivante(grille, torique=False, regle=REGLE_CONWAY):
+    """Calcule la nouvelle grille à partir de l'ancienne.
+
+    torique : True pour que les bords de la grille se rejoignent.
+    regle   : couple (naissances, survies), voir parse_regle.
+    """
+    naissance, survie = regle
     # On crée une NOUVELLE grille : toutes les cellules doivent changer
     # "en même temps", donc on ne modifie pas l'ancienne pendant le calcul.
     nouvelle = creer_grille(len(grille[0]), len(grille))
     for ligne in range(len(grille)):
         for colonne in range(len(grille[0])):
-            nb = voisins_vivants(grille, ligne, colonne)
-            nouvelle[ligne][colonne] = decision(grille[ligne][colonne], nb)
+            nb = voisins_vivants(grille, ligne, colonne, torique)
+            nouvelle[ligne][colonne] = decision(grille[ligne][colonne], nb, naissance, survie)
     return nouvelle
 
 # ---------------------------------------------------------------
