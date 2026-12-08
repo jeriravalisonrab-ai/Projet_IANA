@@ -106,3 +106,38 @@ def generation_suivante(grille):
             nb = voisins_vivants(grille, ligne, colonne)
             nouvelle[ligne][colonne] = decision(grille[ligne][colonne], nb)
     return nouvelle
+
+# ---------------------------------------------------------------
+# Version « creuse » : grille illimitée
+# ---------------------------------------------------------------
+def generation_suivante_creuse(vivantes, regle=REGLE_CONWAY):
+    """Génération suivante pour une grille sans limite.
+
+    Au lieu d'une liste de listes, on ne garde que l'ensemble des
+    coordonnées (ligne, colonne) des cellules vivantes. Les coordonnées
+    peuvent être négatives et il n'y a pas de bord.
+    On ne regarde que les cases voisines d'une cellule vivante, car
+    toute autre case a 0 voisin vivant.
+    """
+    naissance, survie = regle
+    compteurs = {}                            # case -> nombre de voisins vivants
+    for (ligne, colonne) in vivantes:
+        for d_ligne in (-1, 0, 1):
+            for d_colonne in (-1, 0, 1):
+                if d_ligne == 0 and d_colonne == 0:
+                    continue
+                case = (ligne + d_ligne, colonne + d_colonne)
+                compteurs[case] = compteurs.get(case, 0) + 1
+
+    nouvelles = set()
+    for case, nb in compteurs.items():
+        vivante = 1 if case in vivantes else 0
+        if decision(vivante, nb, naissance, survie) == 1:
+            nouvelles.add(case)
+    # Une cellule vivante sans aucun voisin n'est pas dans compteurs :
+    # elle ne peut survivre que si 0 fait partie des survies (cas rare).
+    if 0 in survie:
+        for case in vivantes:
+            if case not in compteurs:
+                nouvelles.add(case)
+    return nouvelles
