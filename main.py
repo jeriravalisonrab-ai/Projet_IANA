@@ -1,4 +1,20 @@
 import random
+import re
+
+
+# ---------------------------------------------------------------
+# Règles du jeu (notation « B/S » : Born / Survive)
+# ---------------------------------------------------------------
+# Conway = B3/S23 : une cellule naît avec 3 voisins, survit avec 2 ou 3.
+REGLE_CONWAY = (frozenset({3}), frozenset({2, 3}))
+
+# Variantes proposées dans l'interface.
+REGLES_PREDEFINIES = {
+    "conway": "B3/S23",
+    "highlife": "B36/S23",
+    "day-night": "B3678/S34678",
+    "seeds": "B2/S",
+}
 
 def creer_grille(longueur, largeur):
     """Crée une grille vide (que des 0). Minimum 3 x 3."""
