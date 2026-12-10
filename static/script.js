@@ -3,6 +3,7 @@
 // ---------------------------------------------------------------
 let grille = [];          
 let precedente = null;    // grille de la génération d'avant (pour repérer les naissances)
+let age = []
 let generation = 0;
 let enMarche = false;
 let minuteur = null;
