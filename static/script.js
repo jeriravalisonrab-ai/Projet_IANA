@@ -123,6 +123,37 @@ function pivoterMotifPose() {
   }
 }
 
+// Entrée dans un champ de taille = bouton « Appliquer ».
+for (const id of ["colonnes", "lignes"]) {
+  $(id).addEventListener("keydown", (e) => { if (e.key === "Enter") $("btn-taille").click(); });
+}
+
+// Après une action à la souris, le contrôle perd le focus : sinon la touche Espace ou les flèches
+// agiraient sur ce contrôle (cocher une case, bouger un curseur) au lieu des raccourcis du jeu.
+let viaSouris = false;
+document.addEventListener("pointerdown", () => { viaSouris = true; }, true);
+document.addEventListener("keydown", () => { viaSouris = false; }, true);
+document.addEventListener("click", (e) => {
+  if (e.detail > 0 && e.target.closest("button")) e.target.closest("button").blur();
+});
+document.addEventListener("change", (e) => {
+  if (viaSouris && e.target.matches("select, input[type=checkbox], input[type=range]")) e.target.blur();
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.target.closest("input, select, textarea, button")) return;
+  const ctrl = e.ctrlKey || e.metaKey;
+  const touche = e.key.toLowerCase();
+  if (ctrl && touche === "z" && !e.shiftKey) { e.preventDefault(); annulerAction(); }
+  else if (ctrl && (touche === "y" || (touche === "z" && e.shiftKey))) { e.preventDefault(); refaireAction(); }
+  else if (ctrl || e.altKey) return;
+  else if (e.key === " ") { e.preventDefault(); enMarche ? arreter() : lancer(); }
+  else if (e.key === "ArrowRight") { e.preventDefault(); arreter(); pasSuivant(); }
+  else if (e.key === "ArrowLeft") { e.preventDefault(); annulerAction(); }
+  else if (touche === "r" && !defi) nouvelleGrille("aleatoire");
+  else if (touche === "c") $("btn-vider").click();
+});
+
 // ---------------------------------------------------------------
 // Dessiner à la souris / au doigt
 // ---------------------------------------------------------------
