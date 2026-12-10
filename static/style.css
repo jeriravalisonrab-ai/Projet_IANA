@@ -4,10 +4,41 @@
   --encre: #1a2433;
   --discret: #5c6b7c;
   --trait: #cbd5db;
+  --trait-grille: #dde4e8;
   --vivante: #2b3a9f;
   --nee: #f0a030;
   --morte: #f8fafb;
   --focus: #2b3a9f;
+  --champ: #ffffff;
+  --survol: #e3e9ec;
+  --principal: #2b3a9f;
+  --principal-survol: #222f85;
+  --age-jeune: #7a95e6;     /* couleur d'une cellule jeune (option « selon l'âge ») */
+  --age-vieille: #1b2466;   /* couleur d'une cellule ancienne */
+  --erreur: #b3261e;
+  color-scheme: light;
+}
+
+/* Thème sombre : on ne change que les variables */
+:root[data-theme="sombre"] {
+  --fond: #0e1319;
+  --panneau: #161d27;
+  --encre: #e6ecf2;
+  --discret: #93a1b3;
+  --trait: #2c3745;
+  --trait-grille: #232d3a;
+  --vivante: #8aa0ff;
+  --nee: #f0a030;
+  --morte: #0b0f14;
+  --focus: #9db0ff;
+  --champ: #0f151d;
+  --survol: #222d3b;
+  --principal: #3b4cc4;
+  --principal-survol: #4a5cd8;
+  --age-jeune: #5b7fe0;
+  --age-vieille: #e3e9ff;
+  --erreur: #ff8a80;
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -22,8 +53,8 @@ body {
 
 .appli {
   display: grid;
-  grid-template-columns: 300px 1fr;
-  min-height: 100vh;
+  grid-template-columns: 320px minmax(0, 1fr);   /* minmax(0, ...) : la grille ne peut pas déborder du cadre */
+  height: 100vh;                                /* le panneau et la scène défilent chacun de leur côté */
 }
 
 .panneau {
@@ -33,6 +64,11 @@ body {
   display: flex;
   flex-direction: column;
   gap: 22px;
+  /* le panneau est long : il défile seul, la grille reste visible */
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
 }
 
 h1 {
@@ -46,67 +82,125 @@ h1 {
 .intro { margin: -10px 0 0; color: var(--discret); line-height: 1.45; }
 
 .bloc { display: flex; flex-direction: column; gap: 12px; }
-.boutons { display: flex; gap: 8px; }
-.boutons button { flex: 1; }
+/* Les boutons se mettent sur plusieurs lignes plutôt que de s'écraser quand il manque de place */
+.boutons { display: flex; flex-wrap: wrap; gap: 8px; }
+.boutons button { flex: 1 1 130px; min-width: 0; }
 
-button, select, input {
+button, select, input, textarea {
   font: inherit;
   color: inherit;
 }
 
 button {
-  padding: 9px 12px;
+  padding: 9px 10px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
   border: 1px solid var(--encre);
   background: transparent;
   border-radius: 6px;
   cursor: pointer;
   font-weight: 600;
 }
-button:hover { background: #e3e9ec; }
-button.principal { background: var(--vivante); border-color: var(--vivante); color: #fff; }
-button.principal:hover { background: #222f85; }
+button:hover { background: var(--survol); }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+button:disabled:hover { background: transparent; }
+button.principal { background: var(--principal); border-color: var(--principal); color: #fff; }
+button.principal:hover { background: var(--principal-survol); }
 
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 
 .champ, .taille label {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   font-size: 0.9rem;
   color: var(--discret);
 }
-select, input[type="number"] {
+select, input[type="number"], input[type="text"], textarea {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
   padding: 7px 8px;
   border: 1px solid var(--trait);
   border-radius: 6px;
-  background: #fff;
+  background: var(--champ);
   color: var(--encre);
 }
+input[aria-invalid="true"] { border-color: var(--erreur); }
+textarea { resize: vertical; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.85rem; }
 input[type="range"] { accent-color: var(--vivante); }
+select:disabled, input:disabled { opacity: 0.55; }
 
-.taille { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.case { display: flex; align-items: center; gap: 8px; font-size: 0.95rem; }
+
+.taille { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
 .taille button { grid-column: 1 / -1; }
+
+/* Groupes repliables du panneau */
+.groupe {
+  border-top: 1px solid var(--trait);
+  padding-top: 12px;
+}
+.groupe summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 2px 0 10px;
+}
+/* Le contenu d'une rubrique est dans une boîte à part pour que l'espacement soit le même partout */
+.groupe .contenu { display: flex; flex-direction: column; gap: 12px; padding-bottom: 6px; }
 
 .stats { display: flex; gap: 24px; margin: 0; }
 .stats div { display: flex; flex-direction: column-reverse; }
 .stats dt { font-size: 0.85rem; color: var(--discret); }
 .stats dd { margin: 0; font-size: 2rem; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 
-.message { min-height: 1.4em; margin: 0; font-weight: 600; }
-.message.erreur { color: #b3261e; }
+/* Le message est au-dessus de la grille : il reste visible même quand on utilise le bas du panneau. */
+.message {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  min-height: 3em;
+  margin: 0;
+  padding: 12px 24px;
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+  background: var(--fond);
+  border-bottom: 1px solid var(--trait);
+}
+.message:empty { visibility: hidden; }
+.message.erreur { color: var(--erreur); }
+
+.note { margin: 0; font-size: 0.85rem; color: var(--discret); line-height: 1.4; }
+
+.courbe {
+  width: 100%;
+  height: 72px;
+  border: 1px solid var(--trait);
+  border-radius: 4px;
+  background: var(--morte);
+}
 
 .legende { list-style: none; margin: auto 0 0; padding: 0; display: grid; gap: 6px; font-size: 0.9rem; color: var(--discret); }
 .pastille { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 8px; vertical-align: -1px; }
 .pastille.vivante { background: var(--vivante); }
 .pastille.nee { background: var(--nee); }
+.pastille.ancienne { background: linear-gradient(90deg, var(--age-jeune), var(--age-vieille)); width: 24px; }
 
 .scene {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+.zone-grille {
+  flex: 1;
   display: grid;
   place-items: center;
   padding: 24px;
-  overflow: auto;
 }
-canvas {
+#grille {
   background: var(--morte);
   border: 1px solid var(--trait);
   border-radius: 4px;
@@ -116,7 +210,15 @@ canvas {
 }
 
 @media (max-width: 760px) {
-  .appli { grid-template-columns: 1fr; }
-  .panneau { border-right: 0; border-bottom: 1px solid var(--trait); }
+  .appli { grid-template-columns: minmax(0, 1fr); height: auto; }
+  body { padding-bottom: 4.5em; }              /* place pour le message collé en bas de l'écran */
+  .scene { overflow-x: auto; overflow-y: visible; }   /* une grille large défile dans son cadre, pas dans la page */
+  .panneau { position: static; height: auto; overflow-y: visible; border-right: 0; border-bottom: 1px solid var(--trait); }
   .legende { margin-top: 0; }
+  /* sur téléphone la grille est sous le panneau : le message reste collé en bas de l'écran */
+  .message { position: fixed; top: auto; bottom: 0; left: 0; right: 0; border-top: 1px solid var(--trait); border-bottom: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { scroll-behavior: auto !important; transition: none !important; }
 }
