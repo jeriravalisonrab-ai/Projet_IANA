@@ -16,11 +16,6 @@ const ctx = canvas.getContext("2d");
 
 const COULEURS = { vivante: "#2b3a9f", nee: "#f0a030", morte: "#f8fafb", trait: "#dde4e8" };
 
-const MOTIFS = {
-  planeur: [[0, 1, 0], [0, 0, 1], [1, 1, 1]],
-  clignotant: [[1, 1, 1]],
-  crapaud: [[0, 1, 1, 1], [1, 1, 1, 0]],
-};
 
 // ---------------------------------------------------------------
 // Dialogue avec le serveur Flask
@@ -77,6 +72,55 @@ function redessiner() {
 
   $("stat-gen").textContent = generation;
   $("stat-vivantes").textContent = vivantes;
+}
+
+// Pose un motif au centre de la grille, tourné de « quarts » quarts de tour vers la droite.
+// Renvoie true si le motif a été posé.
+function poserMotif(id, quarts = 0) {
+  const motif = BIBLIOTHEQUE.find((m) => m.id === id);
+  if (!motif) return false;
+  arreter();
+  const lignes = pivoterMotif(lignesDuMotif(motif), quarts);
+  const h = lignes.length, w = lignes[0].length;
+  if (h > grille.length || w > grille[0].length) {
+    message(`Ce motif fait ${w} x ${h} : agrandissez la grille pour le poser.`, true);
+    return false;
+  }
+  const l0 = Math.floor((grille.length - h) / 2);
+  const c0 = Math.floor((grille[0].length - w) / 2);
+  const essai = copier(grille);
+  lignes.forEach((ligne, i) => ligne.forEach((v, j) => { if (v) essai[l0 + i][c0 + j] = 1; }));
+  if (defi) {
+    if (defi.phase !== "placement") { message("Le défi est en cours : on ne peut plus modifier la grille."); return false; }
+    if (compter(essai) > DEFIS[defi.id].maxCellules) {
+      message(`Ce motif dépasse la limite de ${DEFIS[defi.id].maxCellules} cellules du défi.`, true);
+      return false;
+    }
+  }
+  sauverEtat();
+  grille = essai;
+  lignes.forEach((ligne, i) => ligne.forEach((v, j) => { if (v) ages[l0 + i][c0 + j] = 1; }));
+  modifie();
+  motifPose = { id, quarts };      // après modifie() et sauverEtat(), qui l'effacent
+  message("");
+  redessiner();
+  return true;
+}
+
+// Bouton « Pivoter » : retire le motif qui vient d'être posé et le repose tourné d'un quart de tour.
+// Ça ne marche que tant que la grille n'a pas changé depuis la pose (sinon on ne sait plus quelles cases
+// appartiennent au motif).
+function pivoterMotifPose() {
+  if (!motifPose || !historique.length) {
+    message("Posez d'abord un motif avec la liste « Motif », puis cliquez sur « Pivoter ».", true);
+    return;
+  }
+  const { id, quarts } = motifPose;
+  restaurer(historique.pop());                       // revient à la grille d'avant la pose
+  if (!poserMotif(id, (quarts + 1) % 4)) {
+    poserMotif(id, quarts);                          // le motif tourné ne tient pas : on remet l'ancien
+    message("Le motif tourné ne tient pas dans la grille : agrandissez-la.", true);
+  }
 }
 
 // ---------------------------------------------------------------
@@ -201,17 +245,29 @@ $("btn-alea").addEventListener("click", () => nouvelleGrille("aleatoire"));
 $("btn-vider").addEventListener("click", () => nouvelleGrille("vide"));
 $("btn-taille").addEventListener("click", () => nouvelleGrille("vide"));
 
-$("motif").addEventListener("change", (e) => {
-  const motif = MOTIFS[e.target.value];
-  e.target.value = "";
+// Pose un motif de la bibliothèque (motifs.js) au centre de la grille.
+function poserMotif(id) {
+  const motif = BIBLIOTHEQUE.find((m) => m.id === id);
   if (!motif) return;
   arreter();
-  const l0 = Math.floor((grille.length - motif.length) / 2);
-  const c0 = Math.floor((grille[0].length - motif[0].length) / 2);
-  motif.forEach((ligne, i) => ligne.forEach((v, j) => { if (v) grille[l0 + i][c0 + j] = 1; }));
+  const lignes = lignesDuMotif(motif);
+  const h = lignes.length, w = lignes[0].length;
+  if (h > grille.length || w > grille[0].length) {
+    message(`Ce motif fait ${w} x ${h} : agrandissez la grille pour le poser.`, true);
+    return;
+  }
+  const l0 = Math.floor((grille.length - h) / 2);
+  const c0 = Math.floor((grille[0].length - w) / 2);
+  lignes.forEach((ligne, i) => ligne.forEach((v, j) => { if (v) grille[l0 + i][c0 + j] = 1; }));
   precedente = null;
   message("");
   redessiner();
+}
+
+$("motif").addEventListener("change", (e) => {
+  const id = e.target.value;
+  e.target.value = "";
+  if (id) poserMotif(id);
 });
 
 window.addEventListener("resize", () => grille.length && redessiner());
