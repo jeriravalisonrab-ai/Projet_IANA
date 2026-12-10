@@ -3,6 +3,7 @@
 // ---------------------------------------------------------------
 let grille = [];          
 let precedente = null;    // grille de la génération d'avant (pour repérer les naissances)
+let age = []
 let generation = 0;
 let enMarche = false;
 let minuteur = null;
@@ -73,6 +74,14 @@ function redessiner() {
   $("stat-gen").textContent = generation;
   $("stat-vivantes").textContent = vivantes;
 }
+
+// ---------------------------------------------------------------
+// Petits outils
+// ---------------------------------------------------------------
+const copier = (g) => g.map((ligne) => ligne.slice());
+const compter = (g) => g.reduce((total, ligne) => total + ligne.reduce((a, b) => a + b, 0), 0);
+const grilleVide = (colonnes, lignes) => Array.from({ length: lignes }, () => new Array(colonnes).fill(0));
+const agesPour = (g) => g.map((ligne) => ligne.map((v) => (v ? 1 : 0)));
 
 // Pose un motif au centre de la grille, tourné de « quarts » quarts de tour vers la droite.
 // Renvoie true si le motif a été posé.
@@ -154,6 +163,79 @@ document.addEventListener("keydown", (e) => {
   else if (touche === "c") $("btn-vider").click();
 });
 
+// Met à jour les âges : une cellule vivante des deux côtés vieillit, une cellule née vaut 1.
+function vieillir(ancienne, nouvelle, agesAvant) {
+  return nouvelle.map((ligne, l) => ligne.map((v, c) => (v ? (ancienne[l][c] ? agesAvant[l][c] + 1 : 1) : 0)));
+}
+
+// Mélange deux couleurs "#rrggbb" : t = 0 donne a, t = 1 donne b.
+function melanger(a, b, t) {
+  const lire = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const [ra, rb] = [lire(a), lire(b)];
+  const m = ra.map((x, i) => Math.round(x + (rb[i] - x) * t));
+  return "#" + m.map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+// Les couleurs viennent des variables CSS (elles changent avec le thème).
+let COULEURS = {};
+function lireCouleurs() {
+  const s = getComputedStyle(document.documentElement);
+  const v = (nom) => s.getPropertyValue(nom).trim();
+  COULEURS = {
+    vivante: v("--vivante"), nee: v("--nee"), morte: v("--morte"),
+    trait: v("--trait-grille"), discret: v("--discret"),
+    // 21 couleurs, de la plus jeune à la plus ancienne
+    rampe: Array.from({ length: 21 }, (_, i) => melanger(v("--age-jeune"), v("--age-vieille"), i / 20)),
+  };
+}
+
+function redessiner() {
+  const lignes = grille.length, colonnes = grille[0].length;
+  calculerTaille();
+  const dpr = window.devicePixelRatio || 1;
+  const w = colonnes * tailleCase, h = lignes * tailleCase;
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  canvas.style.width = w + "px";
+  canvas.style.height = h + "px";
+  canvas.style.maxWidth = +$("zoom").value > 0 ? "none" : "100%";
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  ctx.fillStyle = COULEURS.morte;
+  ctx.fillRect(0, 0, w, h);
+
+  const parAge = $("opt-age").checked;
+  let vivantes = 0;
+  for (let l = 0; l < lignes; l++) {
+    for (let c = 0; c < colonnes; c++) {
+      if (grille[l][c] === 1) {
+        vivantes++;
+        const nee = precedente && precedente[l][c] === 0;
+        let couleur = COULEURS.vivante;
+        if (nee) couleur = COULEURS.nee;
+        else if (parAge) couleur = COULEURS.rampe[Math.max(0, Math.min(20, ages[l][c] - 1))];
+        ctx.fillStyle = couleur;
+        ctx.fillRect(c * tailleCase + 1, l * tailleCase + 1, tailleCase - 2, tailleCase - 2);
+      }
+    }
+  }
+
+  ctx.strokeStyle = COULEURS.trait;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let c = 1; c < colonnes; c++) { ctx.moveTo(c * tailleCase + .5, 0); ctx.lineTo(c * tailleCase + .5, h); }
+  for (let l = 1; l < lignes; l++) { ctx.moveTo(0, l * tailleCase + .5); ctx.lineTo(w, l * tailleCase + .5); }
+  ctx.stroke();
+
+  $("stat-gen").textContent = generation;
+  $("stat-vivantes").textContent = vivantes;
+  $("legende-age").hidden = !parAge;
+  $("zoom-valeur").textContent = +$("zoom").value > 0 ? `${Math.max(6, +$("zoom").value)} px` : "auto";
+
+  dessinerCourbe();
+  majReconnaissance();
+  majDefiInfo();
+}
 // ---------------------------------------------------------------
 // Dessiner à la souris / au doigt
 // ---------------------------------------------------------------
