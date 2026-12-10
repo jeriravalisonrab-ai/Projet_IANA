@@ -75,6 +75,14 @@ function redessiner() {
   $("stat-vivantes").textContent = vivantes;
 }
 
+// ---------------------------------------------------------------
+// Petits outils
+// ---------------------------------------------------------------
+const copier = (g) => g.map((ligne) => ligne.slice());
+const compter = (g) => g.reduce((total, ligne) => total + ligne.reduce((a, b) => a + b, 0), 0);
+const grilleVide = (colonnes, lignes) => Array.from({ length: lignes }, () => new Array(colonnes).fill(0));
+const agesPour = (g) => g.map((ligne) => ligne.map((v) => (v ? 1 : 0)));
+
 // Pose un motif au centre de la grille, tourné de « quarts » quarts de tour vers la droite.
 // Renvoie true si le motif a été posé.
 function poserMotif(id, quarts = 0) {
