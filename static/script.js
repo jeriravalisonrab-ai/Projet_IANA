@@ -16,11 +16,6 @@ const ctx = canvas.getContext("2d");
 
 const COULEURS = { vivante: "#2b3a9f", nee: "#f0a030", morte: "#f8fafb", trait: "#dde4e8" };
 
-const MOTIFS = {
-  planeur: [[0, 1, 0], [0, 0, 1], [1, 1, 1]],
-  clignotant: [[1, 1, 1]],
-  crapaud: [[0, 1, 1, 1], [1, 1, 1, 0]],
-};
 
 // ---------------------------------------------------------------
 // Dialogue avec le serveur Flask
@@ -250,17 +245,29 @@ $("btn-alea").addEventListener("click", () => nouvelleGrille("aleatoire"));
 $("btn-vider").addEventListener("click", () => nouvelleGrille("vide"));
 $("btn-taille").addEventListener("click", () => nouvelleGrille("vide"));
 
-$("motif").addEventListener("change", (e) => {
-  const motif = MOTIFS[e.target.value];
-  e.target.value = "";
+// Pose un motif de la bibliothèque (motifs.js) au centre de la grille.
+function poserMotif(id) {
+  const motif = BIBLIOTHEQUE.find((m) => m.id === id);
   if (!motif) return;
   arreter();
-  const l0 = Math.floor((grille.length - motif.length) / 2);
-  const c0 = Math.floor((grille[0].length - motif[0].length) / 2);
-  motif.forEach((ligne, i) => ligne.forEach((v, j) => { if (v) grille[l0 + i][c0 + j] = 1; }));
+  const lignes = lignesDuMotif(motif);
+  const h = lignes.length, w = lignes[0].length;
+  if (h > grille.length || w > grille[0].length) {
+    message(`Ce motif fait ${w} x ${h} : agrandissez la grille pour le poser.`, true);
+    return;
+  }
+  const l0 = Math.floor((grille.length - h) / 2);
+  const c0 = Math.floor((grille[0].length - w) / 2);
+  lignes.forEach((ligne, i) => ligne.forEach((v, j) => { if (v) grille[l0 + i][c0 + j] = 1; }));
   precedente = null;
   message("");
   redessiner();
+}
+
+$("motif").addEventListener("change", (e) => {
+  const id = e.target.value;
+  e.target.value = "";
+  if (id) poserMotif(id);
 });
 
 window.addEventListener("resize", () => grille.length && redessiner());
