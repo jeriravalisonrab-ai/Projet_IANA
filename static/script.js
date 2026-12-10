@@ -79,6 +79,55 @@ function redessiner() {
   $("stat-vivantes").textContent = vivantes;
 }
 
+// Pose un motif au centre de la grille, tourné de « quarts » quarts de tour vers la droite.
+// Renvoie true si le motif a été posé.
+function poserMotif(id, quarts = 0) {
+  const motif = BIBLIOTHEQUE.find((m) => m.id === id);
+  if (!motif) return false;
+  arreter();
+  const lignes = pivoterMotif(lignesDuMotif(motif), quarts);
+  const h = lignes.length, w = lignes[0].length;
+  if (h > grille.length || w > grille[0].length) {
+    message(`Ce motif fait ${w} x ${h} : agrandissez la grille pour le poser.`, true);
+    return false;
+  }
+  const l0 = Math.floor((grille.length - h) / 2);
+  const c0 = Math.floor((grille[0].length - w) / 2);
+  const essai = copier(grille);
+  lignes.forEach((ligne, i) => ligne.forEach((v, j) => { if (v) essai[l0 + i][c0 + j] = 1; }));
+  if (defi) {
+    if (defi.phase !== "placement") { message("Le défi est en cours : on ne peut plus modifier la grille."); return false; }
+    if (compter(essai) > DEFIS[defi.id].maxCellules) {
+      message(`Ce motif dépasse la limite de ${DEFIS[defi.id].maxCellules} cellules du défi.`, true);
+      return false;
+    }
+  }
+  sauverEtat();
+  grille = essai;
+  lignes.forEach((ligne, i) => ligne.forEach((v, j) => { if (v) ages[l0 + i][c0 + j] = 1; }));
+  modifie();
+  motifPose = { id, quarts };      // après modifie() et sauverEtat(), qui l'effacent
+  message("");
+  redessiner();
+  return true;
+}
+
+// Bouton « Pivoter » : retire le motif qui vient d'être posé et le repose tourné d'un quart de tour.
+// Ça ne marche que tant que la grille n'a pas changé depuis la pose (sinon on ne sait plus quelles cases
+// appartiennent au motif).
+function pivoterMotifPose() {
+  if (!motifPose || !historique.length) {
+    message("Posez d'abord un motif avec la liste « Motif », puis cliquez sur « Pivoter ».", true);
+    return;
+  }
+  const { id, quarts } = motifPose;
+  restaurer(historique.pop());                       // revient à la grille d'avant la pose
+  if (!poserMotif(id, (quarts + 1) % 4)) {
+    poserMotif(id, quarts);                          // le motif tourné ne tient pas : on remet l'ancien
+    message("Le motif tourné ne tient pas dans la grille : agrandissez-la.", true);
+  }
+}
+
 // ---------------------------------------------------------------
 // Dessiner à la souris / au doigt
 // ---------------------------------------------------------------
