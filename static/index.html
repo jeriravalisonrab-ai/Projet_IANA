@@ -7,6 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Crect width=%2716%27 height=%2716%27 rx=%273%27 fill=%27%232b3a9f%27/%3E%3Crect x=%274%27 y=%274%27 width=%274%27 height=%274%27 fill=%27%23f0a030%27/%3E%3Crect x=%278%27 y=%278%27 width=%274%27 height=%274%27 fill=%27white%27/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
@@ -17,19 +18,37 @@
 
       <section class="bloc" aria-label="Lecture">
         <div class="boutons">
-          <button id="btn-lecture" class="principal">Lancer</button>
-          <button id="btn-pas">Pas à pas</button>
+          <button id="btn-lecture" class="principal" title="Espace">Lancer</button>
+          <button id="btn-pas" title="Flèche droite">Pas à pas</button>
+        </div>
+        <div class="boutons">
+          <button id="btn-annuler" title="Ctrl + Z ou flèche gauche">Annuler</button>
+          <button id="btn-refaire" title="Ctrl + Y">Rétablir</button>
         </div>
         <label class="champ">
           Vitesse
           <input id="vitesse" type="range" min="1" max="10" value="6">
         </label>
+        <label class="case"><input id="opt-arret" type="checkbox" checked> Arrêt automatique si la grille se répète</label>
       </section>
 
-      <section class="bloc" aria-label="Grille">
+      <dl class="stats">
+        <div><dt>Génération</dt><dd id="stat-gen">0</dd></div>
+        <div><dt>Cellules vivantes</dt><dd id="stat-vivantes">0</dd></div>
+      </dl>
+
+      <section class="bloc" aria-label="Analyse">
+        <canvas id="courbe" class="courbe" aria-label="Courbe de la population"></canvas>
+        <p class="note">Population par génération</p>
+        <p id="motifs-reconnus" class="note"></p>
+      </section>
+
+      <details class="groupe" open>
+        <summary>Grille</summary>
+        <div class="contenu">
         <div class="boutons">
-          <button id="btn-alea">Au hasard</button>
-          <button id="btn-vider">Vider</button>
+          <button id="btn-alea" title="R">Au hasard</button>
+          <button id="btn-vider" title="C">Vider</button>
         </div>
         <label class="champ">
           Motif
@@ -43,25 +62,96 @@
           <label>Lignes <input id="lignes" type="number" min="3" max="80" value="20"></label>
           <button id="btn-taille">Appliquer</button>
         </div>
-      </section>
+        <label class="champ">
+          Bords
+          <select id="bords">
+            <option value="murs">Murs (les bords sont vides)</option>
+            <option value="torique">Torique (les bords se rejoignent)</option>
+          </select>
+        </label>
+        </div>
+      </details>
 
-      <dl class="stats">
-        <div><dt>Génération</dt><dd id="stat-gen">0</dd></div>
-        <div><dt>Cellules vivantes</dt><dd id="stat-vivantes">0</dd></div>
-      </dl>
+      <details class="groupe">
+        <summary>Règles</summary>
+        <div class="contenu">
+        <label class="champ">
+          Variante
+          <select id="regle"></select>
+        </label>
+        <label class="champ">
+          Règle B/S
+          <input id="regle-texte" type="text" value="B3/S23" spellcheck="false" autocomplete="off">
+        </label>
+        <p class="note">B = nombres de voisins qui font naître une cellule, S = nombres qui la font survivre.</p>
+        </div>
+      </details>
 
-      <p id="message" class="message" role="status" aria-live="polite"></p>
+      <details class="groupe">
+        <summary>Affichage</summary>
+        <div class="contenu">
+        <label class="case"><input id="opt-age" type="checkbox"> Couleur selon l’âge des cellules</label>
+        <label class="case"><input id="opt-sombre" type="checkbox"> Thème sombre</label>
+        <label class="champ">
+          Taille des cases : <span id="zoom-valeur">auto</span>
+          <input id="zoom" type="range" min="0" max="40" value="0">
+        </label>
+        </div>
+      </details>
+
+      <details class="groupe">
+        <summary>Fichiers et partage</summary>
+        <div class="contenu">
+        <div class="boutons">
+          <button id="btn-lien">Copier le lien</button>
+          <button id="btn-png">Image PNG</button>
+        </div>
+        <div class="boutons">
+          <button id="btn-export-json">Exporter JSON</button>
+          <button id="btn-export-rle">Exporter RLE</button>
+        </div>
+        <div class="boutons">
+          <button id="btn-sauver">Sauvegarder ici</button>
+          <button id="btn-charger">Charger</button>
+        </div>
+        <button id="btn-importer">Importer un fichier (JSON ou RLE)…</button>
+        <input id="fichier" type="file" accept=".json,.rle,.txt" hidden>
+        <label class="champ">
+          Coller du texte RLE
+          <textarea id="zone-rle" rows="3" spellcheck="false" placeholder="bob$2bo$3o!"></textarea>
+        </label>
+        <button id="btn-importer-rle">Importer ce RLE</button>
+        </div>
+      </details>
+
+      <details class="groupe">
+        <summary>Défis</summary>
+        <div class="contenu">
+        <label class="champ">
+          Défi
+          <select id="defi-choix"></select>
+        </label>
+        <button id="btn-defi">Démarrer le défi</button>
+        <p id="defi-info" class="note"></p>
+        </div>
+      </details>
 
       <ul class="legende">
         <li><span class="pastille vivante"></span>Cellule qui survit</li>
         <li><span class="pastille nee"></span>Cellule née à cette génération</li>
+        <li id="legende-age" hidden><span class="pastille ancienne"></span>Plus la cellule est ancienne, plus la couleur change</li>
       </ul>
     </aside>
 
     <section class="scene">
-      <canvas id="grille" aria-label="Grille du jeu de la vie"></canvas>
+      <p id="message" class="message" role="status" aria-live="polite"></p>
+      <div class="zone-grille">
+        <canvas id="grille" aria-label="Grille du jeu de la vie"></canvas>
+      </div>
     </section>
   </main>
+  <script src="/static/calcul.js"></script>
+  <script src="/static/motifs.js"></script>
   <script src="/static/script.js"></script>
 </body>
 </html>
