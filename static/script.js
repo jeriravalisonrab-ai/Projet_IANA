@@ -236,6 +236,7 @@ function redessiner() {
   majReconnaissance();
   majDefiInfo();
 }
+
 // ---------------------------------------------------------------
 // Dessiner à la souris / au doigt
 // ---------------------------------------------------------------
@@ -386,3 +387,24 @@ $("motif").addEventListener("change", (e) => {
 window.addEventListener("resize", () => grille.length && redessiner());
 
 nouvelleGrille("aleatoire");
+
+// Les couleurs viennent des variables CSS (elles changent avec le thème).
+let COULEURS = {};
+function lireCouleurs() {
+  const s = getComputedStyle(document.documentElement);
+  const v = (nom) => s.getPropertyValue(nom).trim();
+  COULEURS = {
+    vivante: v("--vivante"), nee: v("--nee"), morte: v("--morte"),
+    trait: v("--trait-grille"), discret: v("--discret"),
+    // 21 couleurs, de la plus jeune à la plus ancienne
+    rampe: Array.from({ length: 21 }, (_, i) => melanger(v("--age-jeune"), v("--age-vieille"), i / 20)),
+  };
+}
+
+function appliquerTheme(sombre) {
+  document.documentElement.dataset.theme = sombre ? "sombre" : "clair";
+  $("opt-sombre").checked = sombre;
+  stockageEcrire("iana-theme", sombre ? "sombre" : "clair");
+  lireCouleurs();
+  if (grille.length) redessiner();
+}
