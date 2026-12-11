@@ -14,6 +14,9 @@ let signatures = new Map();   // états déjà vus -> numéro de génération (4
 const MAX_SIGNATURES = 400;   // on garde les 400 dernières générations
 let populations = [];         // cellules vivantes, une valeur par génération (4.9)
 const MAX_POINTS = 200;       // valeurs gardées pour la courbe
+let historique = [];          // états passés (pour « Annuler »)
+let futur = [];               // états annulés (pour « Rétablir »)
+const MAX_HISTORIQUE = 300;
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("grille");
@@ -328,13 +331,73 @@ canvas.addEventListener("pointerdown", (e) => {
 });
 canvas.addEventListener("pointermove", (e) => { if (enTrainDePeindre) peindre(e); });
 canvas.addEventListener("pointerup", () => { enTrainDePeindre = false; });
+// ---------------------------------------------------------------
+// Historique (annuler / rétablir)
+// ---------------------------------------------------------------
+function instantane() {
+  return {
+    grille: copier(grille), precedente: precedente ? copier(precedente) : null,
+    ages: copier(ages), generation, populations: populations.slice(),
+  };
+}
 
+function restaurer(e) {
+  grille = copier(e.grille);
+  precedente = e.precedente ? copier(e.precedente) : null;
+  ages = copier(e.ages);
+  generation = e.generation;
+  populations = e.populations.slice();
+  $("colonnes").value = grille[0].length;
+  $("lignes").value = grille.length;
+  reinitialiserSignatures();
+}
+
+// À appeler AVANT de modifier la grille : garde l'état actuel pour pouvoir revenir.
+function sauverEtat() {
+  motifPose = null;
+  if (!grille.length) return;
+  historique.push(instantane());
+  if (historique.length > MAX_HISTORIQUE) historique.shift();
+  futur = [];
+  majBoutonsHistorique();
+}
+
+function annulerAction() {
+  if (defi) { message("Annuler est désactivé pendant un défi."); return; }
+  if (!historique.length) return;
+  arreter();
+  futur.push(instantane());
+  restaurer(historique.pop());
+  motifPose = null;
+  message("");
+  redessiner();
+  majBoutonsHistorique();
+}
+
+function refaireAction() {
+  if (defi) { message("Rétablir est désactivé pendant un défi."); return; }
+  if (!futur.length) return;
+  arreter();
+  historique.push(instantane());
+  restaurer(futur.pop());
+  motifPose = null;
+  message("");
+  redessiner();
+  majBoutonsHistorique();
+}
+
+function majBoutonsHistorique() {
+  $("btn-annuler").disabled = defi !== null || historique.length === 0;
+  $("btn-refaire").disabled = defi !== null || futur.length === 0;
+}
 // ---------------------------------------------------------------
 // Boutons
 // ---------------------------------------------------------------
 $("btn-lecture").addEventListener("click", () => (enMarche ? arreter() : lancer()));
 $("btn-pas").addEventListener("click", () => { arreter(); pasSuivant(); });
 $("btn-alea").addEventListener("click", () => nouvelleGrille("aleatoire"));
+$("btn-annuler").addEventListener("click", annulerAction);
+$("btn-refaire").addEventListener("click", refaireAction);
 $("btn-vider").addEventListener("click", () => nouvelleGrille("vide"));
 $("btn-taille").addEventListener("click", () => nouvelleGrille("vide"));
 
