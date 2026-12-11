@@ -78,179 +78,65 @@ function redessiner() {
 
   $("stat-gen").textContent = generation;
   $("stat-vivantes").textContent = vivantes;
+  $("zoom-valeur").textContent = +$("zoom").value > 0 ? `${Math.max(6, +$("zoom").value)} px` : "auto";
 }
 
 // ---------------------------------------------------------------
-// Petits outils
+// Règles du jeu (liste #regle et champ #regle-texte)
 // ---------------------------------------------------------------
-const copier = (g) => g.map((ligne) => ligne.slice());
-const compter = (g) => g.reduce((total, ligne) => total + ligne.reduce((a, b) => a + b, 0), 0);
-const grilleVide = (colonnes, lignes) => Array.from({ length: lignes }, () => new Array(colonnes).fill(0));
-const agesPour = (g) => g.map((ligne) => ligne.map((v) => (v ? 1 : 0)));
+const NOMS_REGLES = { conway: "Conway", highlife: "HighLife", "day-night": "Day & Night", seeds: "Seeds" };
+let reglesConnues = { conway: "B3/S23" };   // complété par /api/regles
 
-// Pose un motif au centre de la grille, tourné de « quarts » quarts de tour vers la droite.
-// Renvoie true si le motif a été posé.
-function poserMotif(id, quarts = 0) {
-  const motif = BIBLIOTHEQUE.find((m) => m.id === id);
-  if (!motif) return false;
-  arreter();
-  const lignes = pivoterMotif(lignesDuMotif(motif), quarts);
-  const h = lignes.length, w = lignes[0].length;
-  if (h > grille.length || w > grille[0].length) {
-    message(`Ce motif fait ${w} x ${h} : agrandissez la grille pour le poser.`, true);
-    return false;
-  }
-  const l0 = Math.floor((grille.length - h) / 2);
-  const c0 = Math.floor((grille[0].length - w) / 2);
-  const essai = copier(grille);
-  lignes.forEach((ligne, i) => ligne.forEach((v, j) => { if (v) essai[l0 + i][c0 + j] = 1; }));
-  if (defi) {
-    if (defi.phase !== "placement") { message("Le défi est en cours : on ne peut plus modifier la grille."); return false; }
-    if (compter(essai) > DEFIS[defi.id].maxCellules) {
-      message(`Ce motif dépasse la limite de ${DEFIS[defi.id].maxCellules} cellules du défi.`, true);
-      return false;
-    }
-  }
-  sauverEtat();
-  grille = essai;
-  lignes.forEach((ligne, i) => ligne.forEach((v, j) => { if (v) ages[l0 + i][c0 + j] = 1; }));
-  modifie();
-  motifPose = { id, quarts };      // après modifie() et sauverEtat(), qui l'effacent
-  message("");
-  redessiner();
-  return true;
-}
-
-// Bouton « Pivoter » : retire le motif qui vient d'être posé et le repose tourné d'un quart de tour.
-// Ça ne marche que tant que la grille n'a pas changé depuis la pose (sinon on ne sait plus quelles cases
-// appartiennent au motif).
-function pivoterMotifPose() {
-  if (!motifPose || !historique.length) {
-    message("Posez d'abord un motif avec la liste « Motif », puis cliquez sur « Pivoter ».", true);
-    return;
-  }
-  const { id, quarts } = motifPose;
-  restaurer(historique.pop());                       // revient à la grille d'avant la pose
-  if (!poserMotif(id, (quarts + 1) % 4)) {
-    poserMotif(id, quarts);                          // le motif tourné ne tient pas : on remet l'ancien
-    message("Le motif tourné ne tient pas dans la grille : agrandissez-la.", true);
-  }
-}
-
-// Entrée dans un champ de taille = bouton « Appliquer ».
-for (const id of ["colonnes", "lignes"]) {
-  $(id).addEventListener("keydown", (e) => { if (e.key === "Enter") $("btn-taille").click(); });
-}
-
-// Après une action à la souris, le contrôle perd le focus : sinon la touche Espace ou les flèches
-// agiraient sur ce contrôle (cocher une case, bouger un curseur) au lieu des raccourcis du jeu.
-let viaSouris = false;
-document.addEventListener("pointerdown", () => { viaSouris = true; }, true);
-document.addEventListener("keydown", () => { viaSouris = false; }, true);
-document.addEventListener("click", (e) => {
-  if (e.detail > 0 && e.target.closest("button")) e.target.closest("button").blur();
-});
-document.addEventListener("change", (e) => {
-  if (viaSouris && e.target.matches("select, input[type=checkbox], input[type=range]")) e.target.blur();
-});
-
-document.addEventListener("keydown", (e) => {
-  if (e.target.closest("input, select, textarea, button")) return;
-  const ctrl = e.ctrlKey || e.metaKey;
-  const touche = e.key.toLowerCase();
-  if (ctrl && touche === "z" && !e.shiftKey) { e.preventDefault(); annulerAction(); }
-  else if (ctrl && (touche === "y" || (touche === "z" && e.shiftKey))) { e.preventDefault(); refaireAction(); }
-  else if (ctrl || e.altKey) return;
-  else if (e.key === " ") { e.preventDefault(); enMarche ? arreter() : lancer(); }
-  else if (e.key === "ArrowRight") { e.preventDefault(); arreter(); pasSuivant(); }
-  else if (e.key === "ArrowLeft") { e.preventDefault(); annulerAction(); }
-  else if (touche === "r" && !defi) nouvelleGrille("aleatoire");
-  else if (touche === "c") $("btn-vider").click();
-});
-
-// Met à jour les âges : une cellule vivante des deux côtés vieillit, une cellule née vaut 1.
-function vieillir(ancienne, nouvelle, agesAvant) {
-  return nouvelle.map((ligne, l) => ligne.map((v, c) => (v ? (ancienne[l][c] ? agesAvant[l][c] + 1 : 1) : 0)));
-}
-
-// Mélange deux couleurs "#rrggbb" : t = 0 donne a, t = 1 donne b.
-function melanger(a, b, t) {
-  const lire = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-  const [ra, rb] = [lire(a), lire(b)];
-  const m = ra.map((x, i) => Math.round(x + (rb[i] - x) * t));
-  return "#" + m.map((x) => x.toString(16).padStart(2, "0")).join("");
-}
-
-// Les couleurs viennent des variables CSS (elles changent avec le thème).
-let COULEURS = {};
-function lireCouleurs() {
-  const s = getComputedStyle(document.documentElement);
-  const v = (nom) => s.getPropertyValue(nom).trim();
-  COULEURS = {
-    vivante: v("--vivante"), nee: v("--nee"), morte: v("--morte"),
-    trait: v("--trait-grille"), discret: v("--discret"),
-    // 21 couleurs, de la plus jeune à la plus ancienne
-    rampe: Array.from({ length: 21 }, (_, i) => melanger(v("--age-jeune"), v("--age-vieille"), i / 20)),
+// "B36/S23" -> { texte: "B36/S23", naissance: [3, 6], survie: [2, 3] }, ou null si le format est faux.
+function lireRegle(texte) {
+  const m = /^\s*B([0-8]*)\/S([0-8]*)\s*$/i.exec(texte || "");
+  if (!m) return null;
+  return {
+    texte: `B${m[1]}/S${m[2]}`,
+    naissance: [...m[1]].map(Number),
+    survie: [...m[2]].map(Number),
   };
 }
 
-function redessiner() {
-  const lignes = grille.length, colonnes = grille[0].length;
-  calculerTaille();
-  const dpr = window.devicePixelRatio || 1;
-  const w = colonnes * tailleCase, h = lignes * tailleCase;
-  canvas.width = w * dpr;
-  canvas.height = h * dpr;
-  canvas.style.width = w + "px";
-  canvas.style.height = h + "px";
-  canvas.style.maxWidth = +$("zoom").value > 0 ? "none" : "100%";
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-  ctx.fillStyle = COULEURS.morte;
-  ctx.fillRect(0, 0, w, h);
-
-  const parAge = $("opt-age").checked;
-  let vivantes = 0;
-  for (let l = 0; l < lignes; l++) {
-    for (let c = 0; c < colonnes; c++) {
-      if (grille[l][c] === 1) {
-        vivantes++;
-        const nee = precedente && precedente[l][c] === 0;
-        let couleur = COULEURS.vivante;
-        if (nee) couleur = COULEURS.nee;
-        else if (parAge) couleur = COULEURS.rampe[Math.max(0, Math.min(20, ages[l][c] - 1))];
-        ctx.fillStyle = couleur;
-        ctx.fillRect(c * tailleCase + 1, l * tailleCase + 1, tailleCase - 2, tailleCase - 2);
-      }
-    }
+async function chargerRegles() {
+  try { reglesConnues = (await api("/api/regles")).regles; } catch (e) { /* on garde Conway */ }
+  const select = $("regle");
+  select.innerHTML = "";
+  for (const [id, texte] of Object.entries(reglesConnues)) {
+    select.add(new Option(`${NOMS_REGLES[id] || id} (${texte})`, id));
   }
-
-  ctx.strokeStyle = COULEURS.trait;
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (let c = 1; c < colonnes; c++) { ctx.moveTo(c * tailleCase + .5, 0); ctx.lineTo(c * tailleCase + .5, h); }
-  for (let l = 1; l < lignes; l++) { ctx.moveTo(0, l * tailleCase + .5); ctx.lineTo(w, l * tailleCase + .5); }
-  ctx.stroke();
-
-  $("stat-gen").textContent = generation;
-  $("stat-vivantes").textContent = vivantes;
-  $("legende-age").hidden = !parAge;
-  $("zoom-valeur").textContent = +$("zoom").value > 0 ? `${Math.max(6, +$("zoom").value)} px` : "auto";
-
-  dessinerCourbe();
-  majReconnaissance();
-  majDefiInfo();
+  select.add(new Option("Personnalisée", "perso"));
+  select.value = "conway";
+  $("regle-texte").value = reglesConnues.conway || "B3/S23";
 }
 
-// ---------------------------------------------------------------
-// Dessiner à la souris / au doigt
-// ---------------------------------------------------------------
-function caseSousPointeur(e) {
-  const r = canvas.getBoundingClientRect();
-  const c = Math.floor((e.clientX - r.left) / tailleCase);
-  const l = Math.floor((e.clientY - r.top) / tailleCase);
-  if (l < 0 || c < 0 || l >= grille.length || c >= grille[0].length) return null;
-  return [l, c];
+function regleCourante() { return lireRegle($("regle-texte").value); }
+
+function changerRegleDepuisListe() {
+  const id = $("regle").value;
+  if (id !== "perso") $("regle-texte").value = reglesConnues[id];
+  $("regle-texte").setAttribute("aria-invalid", "false");
+  message("");
+}
+
+function changerRegleDepuisTexte() {
+  const regle = regleCourante();
+  $("regle-texte").setAttribute("aria-invalid", regle ? "false" : "true");
+  if (!regle) { message("Règle invalide : utilisez le format B3/S23.", true); return; }
+  const trouve = Object.entries(reglesConnues).find(([, t]) => t.toUpperCase() === regle.texte.toUpperCase());
+  $("regle").value = trouve ? trouve[0] : "perso";
+  message("");
+}
+
+// Demande la génération suivante au serveur, avec les bords et la règle choisis.
+async function calculerSuivante() {
+  const regle = regleCourante();
+  if (!regle) throw new Error("Règle invalide : utilisez le format B3/S23.");
+  return api("/api/suivante", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ grille, torique: estTorique(), regle: regle.texte }),
+  });
 }
 
 async function nouvelleGrille(mode) {
@@ -285,11 +171,7 @@ async function pasSuivant() {
   if (requeteEnCours) return false;
   requeteEnCours = true;
   try {
-    const d = await api("/api/suivante", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ grille }),
-    });
+    const d = await calculerSuivante();
     precedente = grille;
     grille = d.grille;
     generation += 1;
@@ -330,6 +212,15 @@ function message(texte, erreur = false) {
   const m = $("message");
   m.textContent = texte;
   m.classList.toggle("erreur", erreur);
+}
+
+// Case (ligne, colonne) sous la souris ou le doigt, ou null si on est en dehors.
+function caseSousPointeur(e) {
+  const r = canvas.getBoundingClientRect();
+  const c = Math.floor((e.clientX - r.left) / tailleCase);
+  const l = Math.floor((e.clientY - r.top) / tailleCase);
+  if (l < 0 || c < 0 || l >= grille.length || c >= grille[0].length) return null;
+  return [l, c];
 }
 
 function peindre(e) {
@@ -391,25 +282,14 @@ $("motif").addEventListener("change", (e) => {
 
 window.addEventListener("resize", () => grille.length && redessiner());
 
-nouvelleGrille("aleatoire");
+$("zoom").addEventListener("input", redessiner);
+$("regle").addEventListener("change", changerRegleDepuisListe);
+$("regle-texte").addEventListener("input", changerRegleDepuisTexte);
 
-// Les couleurs viennent des variables CSS (elles changent avec le thème).
-let COULEURS = {};
-function lireCouleurs() {
-  const s = getComputedStyle(document.documentElement);
-  const v = (nom) => s.getPropertyValue(nom).trim();
-  COULEURS = {
-    vivante: v("--vivante"), nee: v("--nee"), morte: v("--morte"),
-    trait: v("--trait-grille"), discret: v("--discret"),
-    // 21 couleurs, de la plus jeune à la plus ancienne
-    rampe: Array.from({ length: 21 }, (_, i) => melanger(v("--age-jeune"), v("--age-vieille"), i / 20)),
-  };
+// Démarrage : on charge les règles du serveur, puis une grille au hasard.
+async function demarrer() {
+  await chargerRegles();
+  await nouvelleGrille("aleatoire");
 }
 
-function appliquerTheme(sombre) {
-  document.documentElement.dataset.theme = sombre ? "sombre" : "clair";
-  $("opt-sombre").checked = sombre;
-  stockageEcrire("iana-theme", sombre ? "sombre" : "clair");
-  lireCouleurs();
-  if (grille.length) redessiner();
-}
+demarrer();
