@@ -33,6 +33,8 @@ async function api(url, options) {
 // ---------------------------------------------------------------
 function calculerTaille() {
   const lignes = grille.length, colonnes = grille[0].length;
+  const zoom = +$("zoom").value;
+  if (zoom > 0) { tailleCase = Math.max(6, zoom); return; }
   const dispoL = $("grille").parentElement.clientWidth - 48;
   const dispoH = window.innerHeight - 80;
   tailleCase = Math.max(8, Math.min(32, Math.floor(Math.min(dispoL / colonnes, dispoH / lignes))));
@@ -47,6 +49,7 @@ function redessiner() {
   canvas.height = h * dpr;
   canvas.style.width = w + "px";
   canvas.style.height = h + "px";
+  canvas.style.maxWidth = +$("zoom").value > 0 ? "none" : "100%";
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
   ctx.fillStyle = COULEURS.morte;
