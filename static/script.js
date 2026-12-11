@@ -31,6 +31,8 @@ async function api(url, options) {
 // ---------------------------------------------------------------
 // Dessin
 // ---------------------------------------------------------------
+function estTorique() { return $("bords").value === "torique"; }
+
 function calculerTaille() {
   const lignes = grille.length, colonnes = grille[0].length;
   const zoom = +$("zoom").value;

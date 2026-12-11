@@ -77,7 +77,10 @@ def suivante():
     grille = donnees.get("grille")
     if not grille_valide(grille):
         return erreur("Grille invalide (rectangulaire, de 0 et de 1, minimum 3 x 3)")
-    return reponse(generation_suivante(grille))
+    torique = donnees.get("torique", False)
+    if not isinstance(torique, bool):
+        return erreur("« torique » doit être true ou false")
+    return reponse(generation_suivante(grille, torique))
 
 
 if __name__ == "__main__":
