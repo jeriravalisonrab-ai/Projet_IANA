@@ -433,6 +433,78 @@ function message(texte, erreur = false) {
   m.classList.toggle("erreur", erreur);
 }
 
+// ---------------------------------------------------------------
+// Lecture et écriture du format RLE
+// ---------------------------------------------------------------
+const RLE_MAX = 1000;   // protège contre un texte du genre « 99999999o »
+
+// Lit un texte RLE. Renvoie { lignes, entete, regle } (lignes = tableau de tableaux de 0/1).
+function decoderRLE(texte) {
+  let entete = null, regle = null;
+  const corps = [];
+  for (const brut of String(texte).split(/\r?\n/)) {
+    const ligne = brut.trim();
+    if (!ligne || ligne.startsWith("#")) continue;            // commentaires
+    if (/^x\s*=/i.test(ligne)) {                              // ligne « x = 3, y = 3, rule = B3/S23 »
+      const m = /x\s*=\s*(\d+)\s*,\s*y\s*=\s*(\d+)(?:\s*,\s*rule\s*=\s*([^\s,]+))?/i.exec(ligne);
+      if (m) {
+        entete = { x: +m[1], y: +m[2] };
+        if (m[3] && analyserRegle(m[3])) regle = analyserRegle(m[3]).texte.toUpperCase();
+      }
+      continue;
+    }
+    corps.push(ligne);
+  }
+
+  const lignes = [[]];
+  let nombre = "";
+  for (const ch of corps.join("")) {
+    if (/\s/.test(ch)) continue;
+    if (/\d/.test(ch)) { nombre += ch; continue; }
+    const k = nombre ? parseInt(nombre, 10) : 1;
+    nombre = "";
+    if (k > RLE_MAX) throw new Error("RLE trop grand");
+    if (ch === "b" || ch === "B" || ch === ".") {
+      for (let i = 0; i < k; i++) lignes[lignes.length - 1].push(0);
+    } else if (ch === "o" || ch === "O") {
+      for (let i = 0; i < k; i++) lignes[lignes.length - 1].push(1);
+    } else if (ch === "$") {
+      for (let i = 0; i < k; i++) lignes.push([]);
+      if (lignes.length > RLE_MAX) throw new Error("RLE trop grand");
+    } else if (ch === "!") {
+      break;
+    } else {
+      throw new Error(`RLE invalide : caractère « ${ch} » inattendu`);
+    }
+  }
+  return { lignes, entete, regle };
+}
+
+// Écrit la grille entière au format RLE (avec la ligne d'en-tête).
+function encoderRLE(grille, regleTexte) {
+  const h = grille.length, w = grille[0].length;
+  let corps = "", sauts = 0;
+  for (let l = 0; l < h; l++) {
+    let fin = w;
+    while (fin > 0 && grille[l][fin - 1] === 0) fin--;          // on n'écrit pas les cases mortes de fin de ligne
+    let rangee = "";
+    for (let c = 0; c < fin;) {
+      const v = grille[l][c];
+      let k = 0;
+      while (c < fin && grille[l][c] === v) { k++; c++; }
+      rangee += (k > 1 ? k : "") + (v ? "o" : "b");
+    }
+    if (rangee !== "") {
+      if (sauts > 0) corps += (sauts > 1 ? sauts : "") + "$";
+      corps += rangee;
+      sauts = 1;
+    } else {
+      sauts++;                                                  // ligne vide : un « $ » de plus
+    }
+  }
+  return `x = ${w}, y = ${h}, rule = ${regleTexte}\n${corps}!`;
+}
+
 // Case (ligne, colonne) sous la souris ou le doigt, ou null si on est en dehors.
 function caseSousPointeur(e) {
   const r = canvas.getBoundingClientRect();
@@ -452,6 +524,7 @@ function peindre(e) {
     redessiner();
   }
 }
+
 
 let enTrainDePeindre = false;
 canvas.addEventListener("pointerdown", (e) => {
