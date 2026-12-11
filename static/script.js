@@ -12,13 +12,14 @@ let valeurPinceau = 1;
 let tailleCase = 20;
 let signatures = new Map();   // états déjà vus -> numéro de génération (4.8)
 const MAX_SIGNATURES = 400;   // on garde les 400 dernières générations
-let populations = [];         // cellules vivantes, une valeur par génération (4.9)
+let populations = [];         // nombre de cellules vivantes, une valeur par génération         // cellules vivantes, une valeur par génération (4.9)
 const MAX_POINTS = 200;       // valeurs gardées pour la courbe
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("grille");
 const ctx = canvas.getContext("2d");
 const canvasCourbe = $("courbe");
+
 const ctxCourbe = canvasCourbe.getContext("2d");
 
 const COULEURS = { vivante: "#2b3a9f", nee: "#f0a030", morte: "#f8fafb", trait: "#dde4e8" };
