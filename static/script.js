@@ -10,10 +10,16 @@ let minuteur = null;
 let requeteEnCours = false;
 let valeurPinceau = 1;
 let tailleCase = 20;
+let signatures = new Map();   // états déjà vus -> numéro de génération (4.8)
+const MAX_SIGNATURES = 400;   // on garde les 400 dernières générations
+let populations = [];         // cellules vivantes, une valeur par génération (4.9)
+const MAX_POINTS = 200;       // valeurs gardées pour la courbe
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("grille");
 const ctx = canvas.getContext("2d");
+const canvasCourbe = $("courbe");
+const ctxCourbe = canvasCourbe.getContext("2d");
 
 const COULEURS = { vivante: "#2b3a9f", nee: "#f0a030", morte: "#f8fafb", trait: "#dde4e8" };
 
@@ -26,6 +32,69 @@ async function api(url, options) {
   const donnees = await r.json();
   if (!r.ok) throw new Error(donnees.erreur || "Erreur serveur");
   return donnees;
+}
+
+// ---------------------------------------------------------------
+// Détection de stabilité et d'oscillation (4.8)
+// ---------------------------------------------------------------
+const signature = (g) => g.map((ligne) => ligne.join("")).join("|");
+
+function reinitialiserSignatures() {
+  signatures = new Map();
+  if (grille.length) signatures.set(signature(grille), generation);
+}
+
+// Mémorise l'état courant. Renvoie la période si cet état a déjà été vu
+// (1 = grille stable, 2 = période 2, etc.), sinon null.
+function verifierRepetition() {
+  const sig = signature(grille);
+  if (signatures.has(sig)) return generation - signatures.get(sig);
+  signatures.set(sig, generation);
+  if (signatures.size > MAX_SIGNATURES) signatures.delete(signatures.keys().next().value);
+  return null;
+}
+
+const compter = (g) => g.reduce((s, ligne) => s + ligne.reduce((a, b) => a + b, 0), 0);
+
+// À appeler après chaque modification à la main de la grille.
+function modifie() {
+  precedente = null;
+  reinitialiserSignatures();
+  if (populations.length) populations[populations.length - 1] = compter(grille);
+  else populations = [compter(grille)];
+}
+
+// ---------------------------------------------------------------
+// Courbe de population (4.9)
+// ---------------------------------------------------------------
+function dessinerCourbe() {
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvasCourbe.clientWidth, h = canvasCourbe.clientHeight;
+  if (!w || !h) return;
+  canvasCourbe.width = w * dpr;
+  canvasCourbe.height = h * dpr;
+  ctxCourbe.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctxCourbe.clearRect(0, 0, w, h);
+
+  const n = populations.length;
+  const max = Math.max(1, ...populations);
+  const x = (i) => (n === 1 ? w / 2 : 4 + (i * (w - 8)) / (n - 1));
+  const y = (v) => h - 4 - (v / max) * (h - 18);
+
+  ctxCourbe.strokeStyle = COULEURS.vivante;
+  ctxCourbe.fillStyle = COULEURS.vivante;
+  ctxCourbe.lineWidth = 2;
+  ctxCourbe.beginPath();
+  populations.forEach((v, i) => (i === 0 ? ctxCourbe.moveTo(x(i), y(v)) : ctxCourbe.lineTo(x(i), y(v))));
+  ctxCourbe.stroke();
+  if (n === 1) { ctxCourbe.beginPath(); ctxCourbe.arc(x(0), y(populations[0]), 3, 0, 7); ctxCourbe.fill(); }
+
+  ctxCourbe.fillStyle = "#6b7280";
+  ctxCourbe.font = "11px system-ui, sans-serif";
+  ctxCourbe.fillText(`max ${max}`, 6, 11);
+  // Description accessible, lue par les lecteurs d'écran
+  canvasCourbe.setAttribute("aria-label",
+    `Courbe de la population : ${populations[n - 1] ?? 0} cellules vivantes, maximum ${max}`);
 }
 
 // ---------------------------------------------------------------
@@ -79,6 +148,7 @@ function redessiner() {
   $("stat-gen").textContent = generation;
   $("stat-vivantes").textContent = vivantes;
   $("zoom-valeur").textContent = +$("zoom").value > 0 ? `${Math.max(6, +$("zoom").value)} px` : "auto";
+  dessinerCourbe();
 }
 
 // ---------------------------------------------------------------
@@ -148,6 +218,8 @@ async function nouvelleGrille(mode) {
     grille = d.grille;
     precedente = null;
     generation = 0;
+    populations = [compter(grille)];
+    reinitialiserSignatures();
     message(mode === "aleatoire" ? "" : "Cliquez sur la grille pour dessiner.");
     redessiner();
   } catch (e) {
@@ -163,6 +235,7 @@ function lancer() {
   }
   enMarche = true;
   message("");
+  reinitialiserSignatures();     // « Lancer » après un arrêt automatique repart d'un historique vide
   $("btn-lecture").textContent = "Pause";
   boucle();
 }
@@ -175,11 +248,21 @@ async function pasSuivant() {
     precedente = grille;
     grille = d.grille;
     generation += 1;
+    populations.push(d.vivantes);
+    if (populations.length > MAX_POINTS) populations.shift();
     redessiner();
     if (!d.en_vie) {
       message(`Plus aucune cellule vivante à la génération ${generation}.`);
       arreter();
       return false;
+    }
+    const periode = verifierRepetition();
+    if (periode !== null) {
+      const arret = $("opt-arret").checked;
+      message(periode === 1
+        ? `Grille stable à la génération ${generation}.`
+        : `Oscillation de période ${periode} détectée à la génération ${generation}.`);
+      if (arret) { arreter(); return false; }
     }
     return true;
   } catch (e) {
@@ -229,7 +312,7 @@ function peindre(e) {
   const [l, c] = pos;
   if (grille[l][c] !== valeurPinceau) {
     grille[l][c] = valeurPinceau;
-    precedente = null;          // une modification manuelle efface la surbrillance
+    modifie();                  // une modification manuelle efface la surbrillance
     redessiner();
   }
 }
@@ -269,7 +352,7 @@ function poserMotif(id) {
   const l0 = Math.floor((grille.length - h) / 2);
   const c0 = Math.floor((grille[0].length - w) / 2);
   lignes.forEach((ligne, i) => ligne.forEach((v, j) => { if (v) grille[l0 + i][c0 + j] = 1; }));
-  precedente = null;
+  modifie();
   message("");
   redessiner();
 }
