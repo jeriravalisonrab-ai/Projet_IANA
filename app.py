@@ -9,8 +9,8 @@ Lancer :  python app.py   puis ouvrir http://127.0.0.1:5000
 
 from flask import Flask, jsonify, request
 
-from main import creer_grille, creer_grille_alea, generation_suivante, jeu
-
+from main import (REGLES_PREDEFINIES, creer_grille, creer_grille_alea,
+                  generation_suivante, jeu, parse_regle)
 app = Flask(__name__, static_folder="static", static_url_path="/static")
 
 TAILLE_MIN = 3
@@ -70,6 +70,12 @@ def nouvelle_grille():
     return reponse(grille)
 
 
+@app.get("/api/regles")
+def liste_regles():
+    """Règles proposées dans l'interface : {nom: 'B3/S23', ...}"""
+    return jsonify(regles=REGLES_PREDEFINIES)
+
+
 @app.post("/api/suivante")
 def suivante():
     """Corps JSON : {"grille": [[0,1,...], ...]} -> génération suivante."""
@@ -80,7 +86,11 @@ def suivante():
     torique = donnees.get("torique", False)
     if not isinstance(torique, bool):
         return erreur("« torique » doit être true ou false")
-    return reponse(generation_suivante(grille, torique))
+    try:
+        regle = parse_regle(donnees.get("regle", "B3/S23"))
+    except ValueError as e:
+        return erreur(str(e))
+    return reponse(generation_suivante(grille, torique, regle))
 
 
 if __name__ == "__main__":
