@@ -43,6 +43,18 @@ function reinitialiserSignatures() {
   signatures = new Map();
   if (grille.length) signatures.set(signature(grille), generation);
 }
+// Stockage dans le navigateur. Si le navigateur le bloque (navigation privée, réglages stricts),
+// on garde la valeur en mémoire : elle dure tant que la page reste ouverte.
+const stockageMemoire = new Map();
+function stockageLire(cle) {
+  try { const v = localStorage.getItem(cle); if (v !== null) return v; } catch (e) { /* bloqué */ }
+  return stockageMemoire.has(cle) ? stockageMemoire.get(cle) : null;
+}
+// Renvoie true si la valeur est gardée durablement, false si elle n'est gardée qu'en mémoire.
+function stockageEcrire(cle, valeur) {
+  try { localStorage.setItem(cle, valeur); stockageMemoire.delete(cle); return true; }
+  catch (e) { stockageMemoire.set(cle, valeur); return false; }
+}
 
 // Mémorise l'état courant. Renvoie la période si cet état a déjà été vu
 // (1 = grille stable, 2 = période 2, etc.), sinon null.
@@ -109,6 +121,24 @@ function calculerTaille() {
   const dispoL = $("grille").parentElement.clientWidth - 48;
   const dispoH = window.innerHeight - 80;
   tailleCase = Math.max(8, Math.min(32, Math.floor(Math.min(dispoL / colonnes, dispoH / lignes))));
+}
+
+function telecharger(contenu, nomFichier, type) {
+  const blob = contenu instanceof Blob ? contenu : new Blob([contenu], { type });
+  const lien = document.createElement("a");
+  lien.href = URL.createObjectURL(blob);
+  lien.download = nomFichier;
+  lien.click();
+  setTimeout(() => URL.revokeObjectURL(lien.href), 1000);
+}
+
+// Vérifie une grille reçue d'un fichier (mêmes règles que grille_valide dans app.py).
+function grilleValide(g) {
+  if (!Array.isArray(g) || g.length < TAILLE_MIN || g.length > TAILLE_MAX) return false;
+  if (!g.every(Array.isArray)) return false;
+  const largeur = g[0].length;
+  if (largeur < TAILLE_MIN || largeur > TAILLE_MAX) return false;
+  return g.every((l) => l.length === largeur && l.every((c) => c === 0 || c === 1));
 }
 
 function redessiner() {
@@ -226,6 +256,108 @@ async function nouvelleGrille(mode) {
     message(e.message, true);
   }
 }
+// ---------------------------------------------------------------
+// Fichiers et partage
+// ---------------------------------------------------------------
+function etatEnJSON() {
+  return JSON.stringify({
+    version: 1, colonnes: grille[0].length, lignes: grille.length,
+    regle: regleCourante() ? regleCourante().texte : REGLE_CONWAY_TEXTE,
+    torique: estTorique(), generation, grille,
+  });
+}
+
+function appliquerJSON(texte) {
+  const d = JSON.parse(texte);
+  if (!grilleValide(d.grille)) throw new Error("Fichier invalide : grille rectangulaire de 0 et de 1, de 3 x 3 à 80 x 80.");
+  const regle = typeof d.regle === "string" && analyserRegle(d.regle) ? d.regle.toUpperCase() : undefined;
+  remplacerGrille(d.grille, { regle, torique: d.torique === true });
+  generation = Number.isInteger(d.generation) && d.generation >= 0 ? d.generation : 0;
+  reinitialiserSignatures();
+  redessiner();
+}
+
+// Importe un motif RLE : il est placé au centre d'une grille au moins aussi grande que l'actuelle.
+function appliquerRLE(texte) {
+  const d = decoderRLE(texte);
+  const lignes = rendreRectangulaire(d.lignes);
+  const w = Math.max(lignes[0].length, d.entete ? d.entete.x : 0);
+  const h = Math.max(lignes.length, d.entete ? d.entete.y : 0);
+  if (w > TAILLE_MAX || h > TAILLE_MAX) throw new Error(`Motif trop grand (${TAILLE_MAX} x ${TAILLE_MAX} au maximum).`);
+  const colonnes = Math.min(TAILLE_MAX, Math.max(+$("colonnes").value, w, TAILLE_MIN));
+  const nbLignes = Math.min(TAILLE_MAX, Math.max(+$("lignes").value, h, TAILLE_MIN));
+  const g = grilleVide(colonnes, nbLignes);
+  const l0 = Math.floor((nbLignes - h) / 2), c0 = Math.floor((colonnes - w) / 2);
+  lignes.forEach((ligne, i) => ligne.forEach((v, j) => { if (v) g[l0 + i][c0 + j] = 1; }));
+  remplacerGrille(g, { regle: d.regle || undefined });
+}
+
+function importerTexte(texte, texteReussite = "Import réussi.") {
+  try {
+    if (texte.trim().startsWith("{")) appliquerJSON(texte);
+    else appliquerRLE(texte);
+    message(texteReussite);
+    return true;
+  } catch (e) {
+    message(e instanceof SyntaxError ? "Fichier illisible." : e.message, true);
+    return false;
+  }
+}
+
+function genererLien() {
+  const rle = encoderRLE(grille, regleCourante() ? regleCourante().texte : REGLE_CONWAY_TEXTE);
+  const params = new URLSearchParams({
+    rle, c: grille[0].length, l: grille.length, b: estTorique() ? "1" : "0",
+  });
+  return `${location.origin}${location.pathname}#${params.toString()}`;
+}
+
+async function copierLien() {
+  const lien = genererLien();
+  try {
+    await navigator.clipboard.writeText(lien);
+    message(lien.length > 6000 ? "Lien copié (il est très long : il peut ne pas fonctionner partout)." : "Lien copié.");
+  } catch (e) {
+    $("zone-rle").value = lien;
+    $("zone-rle").select();
+    message("Copie automatique impossible : le lien est dans la zone de texte, copiez-le à la main.");
+  }
+}
+
+// Charge une grille partagée par lien (#rle=...). Renvoie true si le lien était valide.
+function chargerDepuisLien() {
+  if (!location.hash.includes("rle=")) return false;
+  try {
+    const p = new URLSearchParams(location.hash.slice(1));
+    const d = decoderRLE(p.get("rle"));
+    const colonnes = parseInt(p.get("c"), 10), lignes = parseInt(p.get("l"), 10);
+    if (!(colonnes >= TAILLE_MIN && colonnes <= TAILLE_MAX && lignes >= TAILLE_MIN && lignes <= TAILLE_MAX)) return false;
+    const g = grilleVide(colonnes, lignes);
+    rendreRectangulaire(d.lignes).forEach((ligne, i) => ligne.forEach((v, j) => {
+      if (v && i < lignes && j < colonnes) g[i][j] = 1;
+    }));
+    remplacerGrille(g, { regle: d.regle || undefined, torique: p.get("b") === "1" });
+    message("Grille chargée depuis le lien.");
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+function sauvegarderIci() {
+  const durable = stockageEcrire("iana-sauvegarde", etatEnJSON());
+  if (durable) {
+    message(`Grille sauvegardée dans ce navigateur (${grille[0].length} x ${grille.length}, génération ${generation}).`);
+  } else {
+    message("Le navigateur bloque la sauvegarde durable : la grille n'est gardée que tant que cette page reste ouverte.", true);
+  }
+}
+
+function chargerSauvegarde() {
+  const texte = stockageLire("iana-sauvegarde");
+  if (!texte) { message("Aucune sauvegarde : cliquez d'abord sur « Sauvegarder ici ».", true); return; }
+  importerTexte(texte, "Sauvegarde chargée.");
+}
 
 function lancer() {
   if (enMarche) return;
@@ -337,6 +469,17 @@ $("btn-pas").addEventListener("click", () => { arreter(); pasSuivant(); });
 $("btn-alea").addEventListener("click", () => nouvelleGrille("aleatoire"));
 $("btn-vider").addEventListener("click", () => nouvelleGrille("vide"));
 $("btn-taille").addEventListener("click", () => nouvelleGrille("vide"));
+$("btn-lien").addEventListener("click", copierLien);
+$("btn-png").addEventListener("click", () => canvas.toBlob((b) => telecharger(b, "jeu-de-la-vie.png")));
+$("btn-export-json").addEventListener("click", () => telecharger(etatEnJSON(), "jeu-de-la-vie.json", "application/json"));
+$("btn-sauver").addEventListener("click", sauvegarderIci);
+$("btn-charger").addEventListener("click", chargerSauvegarde);
+$("btn-importer").addEventListener("click", () => $("fichier").click());
+$("fichier").addEventListener("change", async (e) => {
+  const fichier = e.target.files[0];
+  e.target.value = "";
+  if (fichier) importerTexte(await fichier.text());
+});
 
 // Pose un motif de la bibliothèque (motifs.js) au centre de la grille.
 function poserMotif(id) {
@@ -362,6 +505,8 @@ $("motif").addEventListener("change", (e) => {
   e.target.value = "";
   if (id) poserMotif(id);
 });
+// Coller un lien de partage dans l'onglet déjà ouvert : seul le « # » change, la page ne se recharge pas.
+window.addEventListener("hashchange", () => { if (grille.length) chargerDepuisLien(); });
 
 window.addEventListener("resize", () => grille.length && redessiner());
 
