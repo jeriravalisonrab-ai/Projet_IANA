@@ -3,7 +3,9 @@
 // ---------------------------------------------------------------
 let grille = [];          
 let precedente = null;    // grille de la génération d'avant (pour repérer les naissances)
-let age = []
+let defi = null;              // défi en cours, ou null
+let motifPose = null;
+const TAILLE_MIN = 3, TAILLE_MAX = 80;
 let generation = 0;
 let enMarche = false;
 let minuteur = null;
@@ -19,6 +21,8 @@ let futur = [];               // états annulés (pour « Rétablir »)
 const MAX_HISTORIQUE = 300;
 
 const $ = (id) => document.getElementById(id);
+const copier = (g) => g.map((ligne) => ligne.slice());
+const grilleVide = (colonnes, lignes) => Array.from({ length: lignes }, () => new Array(colonnes).fill(0));
 const canvas = $("grille");
 const ctx = canvas.getContext("2d");
 const canvasCourbe = $("courbe");
@@ -242,6 +246,21 @@ async function calculerSuivante() {
     body: JSON.stringify({ grille, torique: estTorique(), regle: regle.texte }),
   });
 }
+function remplacerGrille(g, { regle, torique } = {}) {
+  arreter();
+  sauverEtat();
+  grille = copier(g);
+  precedente = null;
+  generation = 0;
+  populations = [compter(grille)];
+  $("colonnes").value = grille[0].length;
+  $("lignes").value = grille.length;
+  if (regle) { $("regle-texte").value = regle; changerRegleDepuisTexte(); }
+  if (torique !== undefined) $("bords").value = torique ? "torique" : "murs";
+  reinitialiserSignatures();
+  redessiner();
+}
+
 
 async function nouvelleGrille(mode) {
   arreter();
@@ -249,13 +268,8 @@ async function nouvelleGrille(mode) {
   const lignes = $("lignes").value;
   try {
     const d = await api(`/api/grille?longueur=${colonnes}&largeur=${lignes}&mode=${mode}`);
-    grille = d.grille;
-    precedente = null;
-    generation = 0;
-    populations = [compter(grille)];
-    reinitialiserSignatures();
+    remplacerGrille(d.grille);
     message(mode === "aleatoire" ? "" : "Cliquez sur la grille pour dessiner.");
-    redessiner();
   } catch (e) {
     message(e.message, true);
   }
@@ -514,15 +528,16 @@ function caseSousPointeur(e) {
   return [l, c];
 }
 
+let traitSauve = false;
 function peindre(e) {
   const pos = caseSousPointeur(e);
   if (!pos) return;
   const [l, c] = pos;
-  if (grille[l][c] !== valeurPinceau) {
-    grille[l][c] = valeurPinceau;
-    modifie();                  // une modification manuelle efface la surbrillance
-    redessiner();
-  }
+  if (grille[l][c] === valeurPinceau) return;
+  if (!traitSauve) { sauverEtat(); traitSauve = true; }
+  grille[l][c] = valeurPinceau;
+  modifie();
+  redessiner();
 }
 
 
@@ -543,14 +558,13 @@ canvas.addEventListener("pointerup", () => { enTrainDePeindre = false; });
 function instantane() {
   return {
     grille: copier(grille), precedente: precedente ? copier(precedente) : null,
-    ages: copier(ages), generation, populations: populations.slice(),
+     generation, populations: populations.slice(),
   };
 }
 
 function restaurer(e) {
   grille = copier(e.grille);
   precedente = e.precedente ? copier(e.precedente) : null;
-  ages = copier(e.ages);
   generation = e.generation;
   populations = e.populations.slice();
   $("colonnes").value = grille[0].length;
@@ -655,6 +669,8 @@ $("regle-texte").addEventListener("input", changerRegleDepuisTexte);
 async function demarrer() {
   await chargerRegles();
   await nouvelleGrille("aleatoire");
+  historique = [];
+  majBoutonsHistorique();
 }
 
 demarrer();
