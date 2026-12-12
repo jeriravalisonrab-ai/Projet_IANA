@@ -31,8 +31,90 @@ def parse_regle(texte):
     survie = frozenset(int(c) for c in correspondance.group(2))
     return naissance, survie
 
-# ... (le reste du fichier ne change pas : creer_grille, creer_grille_alea,
-#      verif_case, voisins_vivants, decision, jeu, generation_suivante)
+def creer_grille(longueur, largeur):
+    """Crée une grille vide (que des 0). Minimum 3 x 3."""
+    if longueur < 3 or largeur < 3:
+        raise ValueError("La grille doit faire au minimum 3 x 3")
+
+    grille = []
+    for _ in range(largeur):          # une ligne par "largeur"
+        ligne = [0] * longueur        # chaque ligne contient "longueur" cellules mortes
+        grille.append(ligne)
+    return grille
+
+
+def creer_grille_alea(longueur=10, largeur=10):
+    """Crée une grille 10 x 10 (par défaut) avec des cellules au hasard."""
+    grille = creer_grille(longueur, largeur)
+    for ligne in range(largeur):
+        for colonne in range(longueur):
+            grille[ligne][colonne] = random.randint(0, 1)
+    return grille
+
+
+def verif_case(grille, ligne, colonne):
+    """Renvoie True si la case (ligne, colonne) existe dans la grille."""
+    return 0 <= ligne < len(grille) and 0 <= colonne < len(grille[0])
+
+def voisins_vivants(grille, ligne, colonne, torique=False):
+    """Compte les voisins vivants autour d'une cellule (8 voisins maximum)."""
+    nb_lignes = len(grille)
+    nb_colonnes = len(grille[0])
+    compteur = 0
+    for d_ligne in (-1, 0, 1):
+        for d_colonne in (-1, 0, 1):
+            if d_ligne == 0 and d_colonne == 0:
+                continue                      # on ne compte pas la cellule elle-même
+            l = ligne + d_ligne
+            c = colonne + d_colonne
+            if torique:
+                l %= nb_lignes
+                c %= nb_colonnes
+                compteur += grille[l][c]
+            elif verif_case(grille, l, c):    # on vérifie que le voisin existe
+                compteur += grille[l][c]      # 1 si vivant, 0 si mort
+    return compteur
+
+
+def decision(cellule, nb_voisins, naissance=(3,), survie=(2, 3)):
+    """Renvoie 1 si la cellule est vivante à la prochaine génération, sinon 0.
+
+    Par défaut ce sont les règles de Conway (naissance à 3 voisins,
+    survie à 2 ou 3 voisins). Les deux derniers arguments permettent
+    d'utiliser une autre règle.
+    """
+    if cellule == 1:                          # cellule vivante
+        if nb_voisins in survie:
+            return 1                          # survie
+        return 0                              # mort (isolement ou surpopulation)
+    else:                                     # cellule morte
+        if nb_voisins in naissance:
+            return 1                          # naissance
+        return 0
+
+def jeu(grille):
+    """Renvoie False s'il n'y a plus de cellules vivantes, True sinon."""
+    for ligne in grille:
+        if 1 in ligne:
+            return True
+    return False
+
+
+def generation_suivante(grille, torique=False, regle=REGLE_CONWAY):
+    """Calcule la nouvelle grille à partir de l'ancienne.
+
+    torique : True pour que les bords de la grille se rejoignent.
+    regle   : couple (naissances, survies), voir parse_regle.
+    """
+    naissance, survie = regle
+    # On crée une NOUVELLE grille : toutes les cellules doivent changer
+    # "en même temps", donc on ne modifie pas l'ancienne pendant le calcul.
+    nouvelle = creer_grille(len(grille[0]), len(grille))
+    for ligne in range(len(grille)):
+        for colonne in range(len(grille[0])):
+            nb = voisins_vivants(grille, ligne, colonne, torique)
+            nouvelle[ligne][colonne] = decision(grille[ligne][colonne], nb, naissance, survie)
+    return nouvelle
 
 # ---------------------------------------------------------------
 # Version « creuse » : grille illimitée
