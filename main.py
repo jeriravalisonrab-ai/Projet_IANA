@@ -1,6 +1,5 @@
 import random
 import re
-from collections import Counter
 
 
 # ---------------------------------------------------------------
@@ -31,6 +30,10 @@ def parse_regle(texte):
     survie = frozenset(int(c) for c in correspondance.group(2))
     return naissance, survie
 
+
+# ---------------------------------------------------------------
+# Création des grilles
+# ---------------------------------------------------------------
 def creer_grille(longueur, largeur):
     """Crée une grille vide (que des 0). Minimum 3 x 3."""
     if longueur < 3 or largeur < 3:
@@ -52,12 +55,20 @@ def creer_grille_alea(longueur=10, largeur=10):
     return grille
 
 
+# ---------------------------------------------------------------
+# Calcul d'une génération
+# ---------------------------------------------------------------
 def verif_case(grille, ligne, colonne):
     """Renvoie True si la case (ligne, colonne) existe dans la grille."""
     return 0 <= ligne < len(grille) and 0 <= colonne < len(grille[0])
 
+
 def voisins_vivants(grille, ligne, colonne, torique=False):
-    """Compte les voisins vivants autour d'une cellule (8 voisins maximum)."""
+    """Compte les voisins vivants autour d'une cellule (8 voisins maximum).
+
+    Si torique vaut True, les bords se rejoignent : la colonne de droite
+    est voisine de la colonne de gauche, et la ligne du bas de la ligne du haut.
+    """
     nb_lignes = len(grille)
     nb_colonnes = len(grille[0])
     compteur = 0
@@ -68,6 +79,7 @@ def voisins_vivants(grille, ligne, colonne, torique=False):
             l = ligne + d_ligne
             c = colonne + d_colonne
             if torique:
+                # Le modulo « enroule » la grille : -1 devient la dernière case.
                 l %= nb_lignes
                 c %= nb_colonnes
                 compteur += grille[l][c]
@@ -91,6 +103,7 @@ def decision(cellule, nb_voisins, naissance=(3,), survie=(2, 3)):
         if nb_voisins in naissance:
             return 1                          # naissance
         return 0
+
 
 def jeu(grille):
     """Renvoie False s'il n'y a plus de cellules vivantes, True sinon."""
@@ -116,20 +129,38 @@ def generation_suivante(grille, torique=False, regle=REGLE_CONWAY):
             nouvelle[ligne][colonne] = decision(grille[ligne][colonne], nb, naissance, survie)
     return nouvelle
 
+
 # ---------------------------------------------------------------
 # Version « creuse » : grille illimitée
 # ---------------------------------------------------------------
+def generation_suivante_creuse(vivantes, regle=REGLE_CONWAY):
+    """Génération suivante pour une grille sans limite.
 
-def generation_suivante_creuse(vivantes, regle):
-    """vivantes : set de (ligne, colonne). regle : (naissance, survie), deux ensembles d'entiers."""
+    Au lieu d'une liste de listes, on ne garde que l'ensemble des
+    coordonnées (ligne, colonne) des cellules vivantes. Les coordonnées
+    peuvent être négatives et il n'y a pas de bord.
+    On ne regarde que les cases voisines d'une cellule vivante, car
+    toute autre case a 0 voisin vivant.
+    """
     naissance, survie = regle
-    voisins = Counter(
-        (l + dl, c + dc)
-        for (l, c) in vivantes
-        for dl in (-1, 0, 1) for dc in (-1, 0, 1)
-        if (dl, dc) != (0, 0)
-    )
-    return {
-        cellule for cellule, n in voisins.items()
-        if (cellule in vivantes and n in survie) or (cellule not in vivantes and n in naissance)
-    }
+    compteurs = {}                            # case -> nombre de voisins vivants
+    for (ligne, colonne) in vivantes:
+        for d_ligne in (-1, 0, 1):
+            for d_colonne in (-1, 0, 1):
+                if d_ligne == 0 and d_colonne == 0:
+                    continue
+                case = (ligne + d_ligne, colonne + d_colonne)
+                compteurs[case] = compteurs.get(case, 0) + 1
+
+    nouvelles = set()
+    for case, nb in compteurs.items():
+        vivante = 1 if case in vivantes else 0
+        if decision(vivante, nb, naissance, survie) == 1:
+            nouvelles.add(case)
+    # Une cellule vivante sans aucun voisin n'est pas dans compteurs :
+    # elle ne peut survivre que si 0 fait partie des survies (cas rare).
+    if 0 in survie:
+        for case in vivantes:
+            if case not in compteurs:
+                nouvelles.add(case)
+    return nouvelles

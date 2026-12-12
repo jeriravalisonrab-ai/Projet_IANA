@@ -3,34 +3,99 @@
 // ---------------------------------------------------------------
 let grille = [];
 let precedente = null;    // grille de la génération d'avant (pour repérer les naissances)
+let ages = [];            // pour chaque case : depuis combien de générations la cellule vit (0 = morte)
 let generation = 0;
 let enMarche = false;
 let minuteur = null;
 let requeteEnCours = false;
 let valeurPinceau = 1;
 let tailleCase = 20;
-let signatures = new Map();   // états déjà vus -> numéro de génération (4.8)
-const MAX_SIGNATURES = 400;   // on garde les 400 dernières générations
-let populations = [];         // nombre de cellules vivantes, une valeur par génération (4.9)
-const MAX_POINTS = 200;       // valeurs gardées pour la courbe
+
+let populations = [];         // nombre de cellules vivantes, une valeur par génération
+let signatures = new Map();   // états déjà rencontrés -> génération (détection de stabilité)
 let historique = [];          // états passés (pour « Annuler »)
 let futur = [];               // états annulés (pour « Rétablir »)
-const MAX_HISTORIQUE = 300;
 let defi = null;              // défi en cours, ou null
-let motifPose = null;
+let motifPose = null;         // dernier motif posé { id, quarts } ; null dès que la grille change autrement
+
+const MAX_HISTORIQUE = 300;
+const MAX_POINTS = 200;       // points gardés pour la courbe
+const MAX_SIGNATURES = 400;   // générations mémorisées pour repérer une oscillation
 const TAILLE_MIN = 3, TAILLE_MAX = 80;
 
 const $ = (id) => document.getElementById(id);
-const copier = (g) => g.map((ligne) => ligne.slice());
-const grilleVide = (colonnes, lignes) => Array.from({ length: lignes }, () => new Array(colonnes).fill(0));
-
 const canvas = $("grille");
 const ctx = canvas.getContext("2d");
 const canvasCourbe = $("courbe");
 const ctxCourbe = canvasCourbe.getContext("2d");
 
-const COULEURS = { vivante: "#2b3a9f", nee: "#f0a030", morte: "#f8fafb", trait: "#dde4e8" };
+// Les couleurs viennent des variables CSS (elles changent avec le thème).
+let COULEURS = {};
+function lireCouleurs() {
+  const s = getComputedStyle(document.documentElement);
+  const v = (nom) => s.getPropertyValue(nom).trim();
+  COULEURS = {
+    vivante: v("--vivante"), nee: v("--nee"), morte: v("--morte"),
+    trait: v("--trait-grille"), discret: v("--discret"),
+    // 21 couleurs, de la plus jeune à la plus ancienne
+    rampe: Array.from({ length: 21 }, (_, i) => melanger(v("--age-jeune"), v("--age-vieille"), i / 20)),
+  };
+}
 
+// Mélange deux couleurs "#rrggbb" : t = 0 donne a, t = 1 donne b.
+function melanger(a, b, t) {
+  const lire = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const [ra, rb] = [lire(a), lire(b)];
+  const m = ra.map((x, i) => Math.round(x + (rb[i] - x) * t));
+  return "#" + m.map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+// ---------------------------------------------------------------
+// Petits outils
+// ---------------------------------------------------------------
+const copier = (g) => g.map((ligne) => ligne.slice());
+const compter = (g) => g.reduce((total, ligne) => total + ligne.reduce((a, b) => a + b, 0), 0);
+const grilleVide = (colonnes, lignes) => Array.from({ length: lignes }, () => new Array(colonnes).fill(0));
+const agesPour = (g) => g.map((ligne) => ligne.map((v) => (v ? 1 : 0)));
+
+// Stockage dans le navigateur. Si le navigateur le bloque (navigation privée, réglages stricts),
+// on garde la valeur en mémoire : elle dure tant que la page reste ouverte.
+const stockageMemoire = new Map();
+function stockageLire(cle) {
+  try { const v = localStorage.getItem(cle); if (v !== null) return v; } catch (e) { /* bloqué */ }
+  return stockageMemoire.has(cle) ? stockageMemoire.get(cle) : null;
+}
+// Renvoie true si la valeur est gardée durablement, false si elle n'est gardée qu'en mémoire.
+function stockageEcrire(cle, valeur) {
+  try { localStorage.setItem(cle, valeur); stockageMemoire.delete(cle); return true; }
+  catch (e) { stockageMemoire.set(cle, valeur); return false; }
+}
+
+function message(texte, erreur = false) {
+  const m = $("message");
+  m.textContent = texte;
+  m.classList.toggle("erreur", erreur);
+}
+
+function pluriel(n, singulier, plur) { return n > 1 ? plur : singulier; }
+
+function telecharger(contenu, nomFichier, type) {
+  const blob = contenu instanceof Blob ? contenu : new Blob([contenu], { type });
+  const lien = document.createElement("a");
+  lien.href = URL.createObjectURL(blob);
+  lien.download = nomFichier;
+  lien.click();
+  setTimeout(() => URL.revokeObjectURL(lien.href), 1000);
+}
+
+// Vérifie une grille reçue d'un fichier (mêmes règles que grille_valide dans app.py).
+function grilleValide(g) {
+  if (!Array.isArray(g) || g.length < TAILLE_MIN || g.length > TAILLE_MAX) return false;
+  if (!g.every(Array.isArray)) return false;
+  const largeur = g[0].length;
+  if (largeur < TAILLE_MIN || largeur > TAILLE_MAX) return false;
+  return g.every((l) => l.length === largeur && l.every((c) => c === 0 || c === 1));
+}
 
 // ---------------------------------------------------------------
 // Dialogue avec le serveur Flask
@@ -43,26 +108,124 @@ async function api(url, options) {
 }
 
 // ---------------------------------------------------------------
-// Détection de stabilité et d'oscillation (4.8)
+// Réglages : règle, bords, thème
+// ---------------------------------------------------------------
+const NOMS_REGLES = { conway: "Conway", highlife: "HighLife", "day-night": "Day & Night", seeds: "Seeds" };
+let reglesConnues = { conway: "B3/S23" };   // complété par /api/regles
+
+async function chargerRegles() {
+  try { reglesConnues = (await api("/api/regles")).regles; } catch (e) { /* on garde Conway */ }
+  const select = $("regle");
+  select.innerHTML = "";
+  for (const [id, texte] of Object.entries(reglesConnues)) {
+    select.add(new Option(`${NOMS_REGLES[id] || id} (${texte})`, id));
+  }
+  select.add(new Option("Personnalisée", "perso"));
+  select.value = "conway";
+}
+
+function regleCourante() { return analyserRegle($("regle-texte").value); }
+function estTorique() { return $("bords").value === "torique"; }
+
+function changerRegleDepuisListe() {
+  const id = $("regle").value;
+  if (id !== "perso") $("regle-texte").value = reglesConnues[id];
+  apresChangementDeRegle();
+}
+
+function changerRegleDepuisTexte() {
+  const texte = $("regle-texte").value.trim().toUpperCase();
+  const regle = analyserRegle(texte);
+  $("regle-texte").setAttribute("aria-invalid", regle ? "false" : "true");
+  if (!regle) { message("Règle invalide : utilisez le format B3/S23.", true); return; }
+  const trouve = Object.entries(reglesConnues).find(([, t]) => t === regle.texte.toUpperCase());
+  $("regle").value = trouve ? trouve[0] : "perso";
+  apresChangementDeRegle();
+}
+
+function apresChangementDeRegle() {
+  $("regle-texte").setAttribute("aria-invalid", "false");
+  reinitialiserSignatures();
+  message("");
+  redessiner();
+}
+
+function appliquerTheme(sombre) {
+  document.documentElement.dataset.theme = sombre ? "sombre" : "clair";
+  $("opt-sombre").checked = sombre;
+  stockageEcrire("iana-theme", sombre ? "sombre" : "clair");
+  lireCouleurs();
+  if (grille.length) redessiner();
+}
+
+// ---------------------------------------------------------------
+// Historique (annuler / rétablir)
+// ---------------------------------------------------------------
+function instantane() {
+  return {
+    grille: copier(grille), precedente: precedente ? copier(precedente) : null,
+    ages: copier(ages), generation, populations: populations.slice(),
+  };
+}
+
+function restaurer(e) {
+  grille = copier(e.grille);
+  precedente = e.precedente ? copier(e.precedente) : null;
+  ages = copier(e.ages);
+  generation = e.generation;
+  populations = e.populations.slice();
+  $("colonnes").value = grille[0].length;
+  $("lignes").value = grille.length;
+  reinitialiserSignatures();
+}
+
+// À appeler AVANT de modifier la grille : garde l'état actuel pour pouvoir revenir.
+function sauverEtat() {
+  motifPose = null;
+  if (!grille.length) return;
+  historique.push(instantane());
+  if (historique.length > MAX_HISTORIQUE) historique.shift();
+  futur = [];
+  majBoutonsHistorique();
+}
+
+function annulerAction() {
+  if (defi) { message("Annuler est désactivé pendant un défi."); return; }
+  if (!historique.length) return;
+  arreter();
+  futur.push(instantane());
+  restaurer(historique.pop());
+  motifPose = null;
+  message("");
+  redessiner();
+  majBoutonsHistorique();
+}
+
+function refaireAction() {
+  if (defi) { message("Rétablir est désactivé pendant un défi."); return; }
+  if (!futur.length) return;
+  arreter();
+  historique.push(instantane());
+  restaurer(futur.pop());
+  motifPose = null;
+  message("");
+  redessiner();
+  majBoutonsHistorique();
+}
+
+function majBoutonsHistorique() {
+  $("btn-annuler").disabled = defi !== null || historique.length === 0;
+  $("btn-refaire").disabled = defi !== null || futur.length === 0;
+}
+
+// ---------------------------------------------------------------
+// Détection de stabilité et d'oscillation
 // ---------------------------------------------------------------
 const signature = (g) => g.map((ligne) => ligne.join("")).join("|");
 
 function reinitialiserSignatures() {
   signatures = new Map();
   if (grille.length) signatures.set(signature(grille), generation);
-}
-
-// Stockage dans le navigateur. Si le navigateur le bloque (navigation privée, réglages stricts),
-// on garde la valeur en mémoire : elle dure tant que la page reste ouverte.
-const stockageMemoire = new Map();
-function stockageLire(cle) {
-  try { const v = localStorage.getItem(cle); if (v !== null) return v; } catch (e) { /Boutons bloqué */ }
-  return stockageMemoire.has(cle) ? stockageMemoire.get(cle) : null;
-}
-// Renvoie true si la valeur est gardée durablement, false si elle n'est gardée qu'en mémoire.
-function stockageEcrire(cle, valeur) {
-  try { localStorage.setItem(cle, valeur); stockageMemoire.delete(cle); return true; }
-  catch (e) { stockageMemoire.set(cle, valeur); return false; }
 }
 
 // Mémorise l'état courant. Renvoie la période si cet état a déjà été vu
@@ -75,19 +238,67 @@ function verifierRepetition() {
   return null;
 }
 
-const compter = (g) => g.reduce((s, ligne) => s + ligne.reduce((a, b) => a + b, 0), 0);
-
-// À appeler après chaque modification à la main de la grille.
-function modifie() {
-  precedente = null;
-  reinitialiserSignatures();
-  if (populations.length) populations[populations.length - 1] = compter(grille);
-  else populations = [compter(grille)];
+// ---------------------------------------------------------------
+// Dessin
+// ---------------------------------------------------------------
+function calculerTaille() {
+  const lignes = grille.length, colonnes = grille[0].length;
+  const zoom = +$("zoom").value;
+  if (zoom > 0) { tailleCase = Math.max(6, zoom); return; }
+  const dispoL = $("grille").parentElement.clientWidth - 48;
+  const dispoH = window.innerHeight - 130;
+  tailleCase = Math.max(8, Math.min(32, Math.floor(Math.min(dispoL / colonnes, dispoH / lignes))));
 }
 
-// ---------------------------------------------------------------
-// Courbe de population (4.9)
-// ---------------------------------------------------------------
+function redessiner() {
+  const lignes = grille.length, colonnes = grille[0].length;
+  calculerTaille();
+  const dpr = window.devicePixelRatio || 1;
+  const w = colonnes * tailleCase, h = lignes * tailleCase;
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  canvas.style.width = w + "px";
+  canvas.style.height = h + "px";
+  canvas.style.maxWidth = +$("zoom").value > 0 ? "none" : "100%";
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  ctx.fillStyle = COULEURS.morte;
+  ctx.fillRect(0, 0, w, h);
+
+  const parAge = $("opt-age").checked;
+  let vivantes = 0;
+  for (let l = 0; l < lignes; l++) {
+    for (let c = 0; c < colonnes; c++) {
+      if (grille[l][c] === 1) {
+        vivantes++;
+        const nee = precedente && precedente[l][c] === 0;
+        let couleur = COULEURS.vivante;
+        if (nee) couleur = COULEURS.nee;
+        else if (parAge) couleur = COULEURS.rampe[Math.max(0, Math.min(20, ages[l][c] - 1))];
+        ctx.fillStyle = couleur;
+        ctx.fillRect(c * tailleCase + 1, l * tailleCase + 1, tailleCase - 2, tailleCase - 2);
+      }
+    }
+  }
+
+  ctx.strokeStyle = COULEURS.trait;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let c = 1; c < colonnes; c++) { ctx.moveTo(c * tailleCase + .5, 0); ctx.lineTo(c * tailleCase + .5, h); }
+  for (let l = 1; l < lignes; l++) { ctx.moveTo(0, l * tailleCase + .5); ctx.lineTo(w, l * tailleCase + .5); }
+  ctx.stroke();
+
+  $("stat-gen").textContent = generation;
+  $("stat-vivantes").textContent = vivantes;
+  $("legende-age").hidden = !parAge;
+  $("zoom-valeur").textContent = +$("zoom").value > 0 ? `${Math.max(6, +$("zoom").value)} px` : "auto";
+
+  dessinerCourbe();
+  majReconnaissance();
+  majDefiInfo();
+}
+
+// Courbe du nombre de cellules vivantes
 function dessinerCourbe() {
   const dpr = window.devicePixelRatio || 1;
   const w = canvasCourbe.clientWidth, h = canvasCourbe.clientHeight;
@@ -110,95 +321,16 @@ function dessinerCourbe() {
   ctxCourbe.stroke();
   if (n === 1) { ctxCourbe.beginPath(); ctxCourbe.arc(x(0), y(populations[0]), 3, 0, 7); ctxCourbe.fill(); }
 
-  ctxCourbe.fillStyle = "#6b7280";
+  ctxCourbe.fillStyle = COULEURS.discret;
   ctxCourbe.font = "11px system-ui, sans-serif";
   ctxCourbe.fillText(`max ${max}`, 6, 11);
-  // Description accessible, lue par les lecteurs d'écran
   canvasCourbe.setAttribute("aria-label",
     `Courbe de la population : ${populations[n - 1] ?? 0} cellules vivantes, maximum ${max}`);
 }
 
-// ---------------------------------------------------------------
-// Dessin
-// ---------------------------------------------------------------
-function estTorique() { return $("bords").value === "torique"; }
-
-function calculerTaille() {
-  const lignes = grille.length, colonnes = grille[0].length;
-  const zoom = +$("zoom").value;
-  if (zoom > 0) { tailleCase = Math.max(6, zoom); return; }
-  const dispoL = $("grille").parentElement.clientWidth - 48;
-  const dispoH = window.innerHeight - 80;
-  tailleCase = Math.max(8, Math.min(32, Math.floor(Math.min(dispoL / colonnes, dispoH / lignes))));
-}
-
-function telecharger(contenu, nomFichier, type) {
-  const blob = contenu instanceof Blob ? contenu : new Blob([contenu], { type });
-  const lien = document.createElement("a");
-  lien.href = URL.createObjectURL(blob);
-  lien.download = nomFichier;
-  lien.click();
-  setTimeout(() => URL.revokeObjectURL(lien.href), 1000);
-}
-
-// Vérifie une grille reçue d'un fichier (mêmes règles que grille_valide dans app.py).
-function grilleValide(g) {
-  if (!Array.isArray(g) || g.length < TAILLE_MIN || g.length > TAILLE_MAX) return false;
-  if (!g.every(Array.isArray)) return false;
-  const largeur = g[0].length;
-  if (largeur < TAILLE_MIN || largeur > TAILLE_MAX) return false;
-  return g.every((l) => l.length === largeur && l.every((c) => c === 0 || c === 1));
-}
-
-function redessiner() {
-  const lignes = grille.length, colonnes = grille[0].length;
-  calculerTaille();
-  const dpr = window.devicePixelRatio || 1;
-  const w = colonnes * tailleCase, h = lignes * tailleCase;
-  canvas.width = w * dpr;
-  canvas.height = h * dpr;
-  canvas.style.width = w + "px";
-  canvas.style.height = h + "px";
-  canvas.style.maxWidth = +$("zoom").value > 0 ? "none" : "100%";
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-  ctx.fillStyle = COULEURS.morte;
-  ctx.fillRect(0, 0, w, h);
-
-  let vivantes = 0;
-  for (let l = 0; l < lignes; l++) {
-    for (let c = 0; c < colonnes; c++) {
-      if (grille[l][c] === 1) {
-        vivantes++;
-        const nee = precedente && precedente[l][c] === 0;
-        ctx.fillStyle = nee ? COULEURS.nee : COULEURS.vivante;
-        ctx.fillRect(c * tailleCase + 1, l * tailleCase + 1, tailleCase - 2, tailleCase - 2);
-      }
-    }
-  }
-
-  ctx.strokeStyle = COULEURS.trait;
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (let c = 1; c < colonnes; c++) { ctx.moveTo(c * tailleCase + .5, 0); ctx.lineTo(c * tailleCase + .5, h); }
-  for (let l = 1; l < lignes; l++) { ctx.moveTo(0, l * tailleCase + .5); ctx.lineTo(w, l * tailleCase + .5); }
-  ctx.stroke();
-
-  $("stat-gen").textContent = generation;
-  $("stat-vivantes").textContent = vivantes;
-  $("zoom-valeur").textContent = +$("zoom").value > 0 ? `${Math.max(6, +$("zoom").value)} px` : "auto";
-  dessinerCourbe();
-  majReconnaissance();
-}
-
-// ---------------------------------------------------------------
-// Reconnaissance de motifs (4.14) : règle de Conway seulement
-// ---------------------------------------------------------------
-function pluriel(n, singulier, plur) { return n > 1 ? plur : singulier; }
-
+// Reconnaissance de motifs (règle de Conway seulement)
 function majReconnaissance() {
   const zone = $("motifs-reconnus");
-  if (!zone) return;
   const regle = regleCourante();
   if (!regle || regle.texte.toUpperCase() !== REGLE_CONWAY_TEXTE) {
     zone.textContent = "Reconnaissance des motifs : règle de Conway (B3/S23) uniquement.";
@@ -213,64 +345,68 @@ function majReconnaissance() {
 }
 
 // ---------------------------------------------------------------
-// Règles du jeu (liste #regle et champ #regle-texte)
+// Dessiner à la souris / au doigt
 // ---------------------------------------------------------------
-const NOMS_REGLES = { conway: "Conway", highlife: "HighLife", "day-night": "Day & Night", seeds: "Seeds" };
-let reglesConnues = { conway: "B3/S23" };   // complété par /api/regles
+function caseSousPointeur(e) {
+  const r = canvas.getBoundingClientRect();
+  const c = Math.floor((e.clientX - r.left) / tailleCase);
+  const l = Math.floor((e.clientY - r.top) / tailleCase);
+  if (l < 0 || c < 0 || l >= grille.length || c >= grille[0].length) return null;
+  return [l, c];
+}
 
-async function chargerRegles() {
-  try { reglesConnues = (await api("/api/regles")).regles; } catch (e) { /* on garde Conway */ }
-  const select = $("regle");
-  select.innerHTML = "";
-  for (const [id, texte] of Object.entries(reglesConnues)) {
-    select.add(new Option(`${NOMS_REGLES[id] || id} (${texte})`, id));
+// Après une modification faite à la main : on efface la surbrillance des naissances.
+function modifie() {
+  precedente = null;
+  reinitialiserSignatures();
+  if (populations.length) populations[populations.length - 1] = compter(grille);
+  else populations = [compter(grille)];
+}
+
+let enTrainDePeindre = false;
+let traitSauve = false;
+
+function peindre(e) {
+  const pos = caseSousPointeur(e);
+  if (!pos) return;
+  const [l, c] = pos;
+  if (grille[l][c] === valeurPinceau) return;
+  if (defi) {
+    if (defi.phase !== "placement") { message("Le défi est en cours : on ne peut plus modifier la grille."); return; }
+    if (valeurPinceau === 1 && compter(grille) >= DEFIS[defi.id].maxCellules) {
+      message(`Limite atteinte : ${DEFIS[defi.id].maxCellules} cellules au maximum pour ce défi.`, true);
+      return;
+    }
   }
-  select.add(new Option("Personnalisée", "perso"));
-  select.value = "conway";
-  $("regle-texte").value = reglesConnues.conway || "B3/S23";
+  if (!traitSauve) { sauverEtat(); traitSauve = true; }
+  grille[l][c] = valeurPinceau;
+  ages[l][c] = valeurPinceau ? 1 : 0;
+  modifie();
+  redessiner();
 }
 
-// analyserRegle vient de calcul.js
-function regleCourante() { return analyserRegle($("regle-texte").value); }
+canvas.addEventListener("pointerdown", (e) => {
+  const pos = caseSousPointeur(e);
+  if (!pos) return;
+  enTrainDePeindre = true;
+  traitSauve = false;
+  canvas.setPointerCapture(e.pointerId);
+  valeurPinceau = grille[pos[0]][pos[1]] === 1 ? 0 : 1;   // inverse la case cliquée
+  peindre(e);
+});
+canvas.addEventListener("pointermove", (e) => { if (enTrainDePeindre) peindre(e); });
+canvas.addEventListener("pointerup", () => { enTrainDePeindre = false; });
+canvas.addEventListener("pointercancel", () => { enTrainDePeindre = false; });
 
-function changerRegleDepuisListe() {
-  const id = $("regle").value;
-  if (id !== "perso") $("regle-texte").value = reglesConnues[id];
-  $("regle-texte").setAttribute("aria-invalid", "false");
-  message("");
-  if (grille.length) majReconnaissance();
-}
-
-function changerRegleDepuisTexte() {
-  const regle = regleCourante();
-  $("regle-texte").setAttribute("aria-invalid", regle ? "false" : "true");
-  if (!regle) {
-    message("Règle invalide : utilisez le format B3/S23.", true);
-    if (grille.length) majReconnaissance();
-    return;
-  }
-  const trouve = Object.entries(reglesConnues).find(([, t]) => t.toUpperCase() === regle.texte.toUpperCase());
-  $("regle").value = trouve ? trouve[0] : "perso";
-  message("");
-  if (grille.length) majReconnaissance();
-}
-
-// Demande la génération suivante au serveur, avec les bords et la règle choisis.
-async function calculerSuivante() {
-  const regle = regleCourante();
-  if (!regle) throw new Error("Règle invalide : utilisez le format B3/S23.");
-  return api("/api/suivante", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ grille, torique: estTorique(), regle: regle.texte }),
-  });
-}
-
+// ---------------------------------------------------------------
+// Nouvelle grille, motifs
+// ---------------------------------------------------------------
 // Remplace toute la grille (utilisé par « Au hasard », « Vider », l'import, le chargement…).
 function remplacerGrille(g, { regle, torique } = {}) {
   arreter();
   sauverEtat();
   grille = copier(g);
+  ages = agesPour(grille);
   precedente = null;
   generation = 0;
   populations = [compter(grille)];
@@ -293,6 +429,152 @@ async function nouvelleGrille(mode) {
   } catch (e) {
     message(e.message, true);
   }
+}
+
+// Pose un motif au centre de la grille, tourné de « quarts » quarts de tour vers la droite.
+// Renvoie true si le motif a été posé.
+function poserMotif(id, quarts = 0) {
+  const motif = BIBLIOTHEQUE.find((m) => m.id === id);
+  if (!motif) return false;
+  arreter();
+  const lignes = pivoterMotif(lignesDuMotif(motif), quarts);
+  const h = lignes.length, w = lignes[0].length;
+  if (h > grille.length || w > grille[0].length) {
+    message(`Ce motif fait ${w} x ${h} : agrandissez la grille pour le poser.`, true);
+    return false;
+  }
+  const l0 = Math.floor((grille.length - h) / 2);
+  const c0 = Math.floor((grille[0].length - w) / 2);
+  const essai = copier(grille);
+  lignes.forEach((ligne, i) => ligne.forEach((v, j) => { if (v) essai[l0 + i][c0 + j] = 1; }));
+  if (defi) {
+    if (defi.phase !== "placement") { message("Le défi est en cours : on ne peut plus modifier la grille."); return false; }
+    if (compter(essai) > DEFIS[defi.id].maxCellules) {
+      message(`Ce motif dépasse la limite de ${DEFIS[defi.id].maxCellules} cellules du défi.`, true);
+      return false;
+    }
+  }
+  sauverEtat();
+  grille = essai;
+  lignes.forEach((ligne, i) => ligne.forEach((v, j) => { if (v) ages[l0 + i][c0 + j] = 1; }));
+  modifie();
+  motifPose = { id, quarts };      // après modifie() et sauverEtat(), qui l'effacent
+  message("");
+  redessiner();
+  return true;
+}
+
+// Bouton « Pivoter » : retire le motif qui vient d'être posé et le repose tourné d'un quart de tour.
+// Ça ne marche que tant que la grille n'a pas changé depuis la pose (sinon on ne sait plus quelles cases
+// appartiennent au motif).
+function pivoterMotifPose() {
+  if (!motifPose || !historique.length) {
+    message("Posez d'abord un motif avec la liste « Motif », puis cliquez sur « Pivoter ».", true);
+    return;
+  }
+  const { id, quarts } = motifPose;
+  restaurer(historique.pop());                       // revient à la grille d'avant la pose
+  if (!poserMotif(id, (quarts + 1) % 4)) {
+    poserMotif(id, quarts);                          // le motif tourné ne tient pas : on remet l'ancien
+    message("Le motif tourné ne tient pas dans la grille : agrandissez-la.", true);
+  }
+}
+
+// ---------------------------------------------------------------
+// Lecture : lancer, pas à pas, boucle
+// ---------------------------------------------------------------
+function lancer() {
+  if (enMarche) return;
+  if (!grille.some((l) => l.includes(1))) {
+    message("La grille est vide : dessinez des cellules ou cliquez sur « Au hasard ».");
+    return;
+  }
+  if (defi && defi.phase === "placement") {
+    defi.phase = "course";
+    defi.genDepart = generation;
+    defi.cellulesDepart = compter(grille);
+    majDefiInfo();
+  }
+  enMarche = true;
+  message("");
+  reinitialiserSignatures();     // on repart d'un historique vide : « Lancer » après un arrêt automatique continue
+  $("btn-lecture").textContent = "Pause";
+  boucle();
+}
+
+// Met à jour les âges : une cellule vivante des deux côtés vieillit, une cellule née vaut 1.
+function vieillir(ancienne, nouvelle, agesAvant) {
+  return nouvelle.map((ligne, l) => ligne.map((v, c) => (v ? (ancienne[l][c] ? agesAvant[l][c] + 1 : 1) : 0)));
+}
+
+async function calculerSuivante() {
+  const regle = regleCourante();
+  if (!regle) throw new Error("Règle invalide : utilisez le format B3/S23.");
+  // Les générations sont toujours calculées par le serveur Python (main.py).
+  return api("/api/suivante", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ grille, torique: estTorique(), regle: regle.texte }),
+  });
+}
+
+async function pasSuivant() {
+  if (requeteEnCours) return false;
+  requeteEnCours = true;
+  try {
+    const d = await calculerSuivante();
+    sauverEtat();                                   // pour pouvoir revenir en arrière
+    ages = vieillir(grille, d.grille, ages);
+    precedente = grille;
+    grille = d.grille;
+    generation += 1;
+    populations.push(d.vivantes);
+    if (populations.length > MAX_POINTS) populations.shift();
+    redessiner();
+
+    if (!d.en_vie) {
+      message(`Plus aucune cellule vivante à la génération ${generation}.`);
+      finDeDefi(defi && { gagne: false, texte: "Plus aucune cellule vivante." });
+      arreter();
+      return false;
+    }
+    const periode = verifierRepetition();
+    if (defi && defi.phase === "course") {
+      const verdict = evaluerDefi(d.vivantes, periode);
+      if (verdict) { finDeDefi(verdict); arreter(); return false; }
+    }
+    if (periode !== null) {
+      const arret = $("opt-arret").checked;
+      message((periode === 1
+        ? `Grille stable à la génération ${generation} : plus rien ne change.`
+        : `Oscillation de période ${periode} détectée à la génération ${generation}.`)
+        + (arret ? " Lancer pour continuer, ou décochez l'arrêt automatique." : ""));
+      if (arret) { arreter(); return false; }
+    }
+    return true;
+  } catch (e) {
+    message(e.message, true);
+    arreter();
+    return false;
+  } finally {
+    requeteEnCours = false;
+  }
+}
+
+function delai() {
+  return 1100 - $("vitesse").value * 100;   // vitesse 1..10 -> 1000..100 ms
+}
+
+async function boucle() {
+  if (!enMarche) return;
+  const ok = await pasSuivant();
+  if (ok && enMarche) minuteur = setTimeout(boucle, delai());
+}
+
+function arreter() {
+  enMarche = false;
+  clearTimeout(minuteur);
+  $("btn-lecture").textContent = "Lancer";
 }
 
 // ---------------------------------------------------------------
@@ -399,193 +681,10 @@ function chargerSauvegarde() {
 }
 
 // ---------------------------------------------------------------
-// Lecture : lancer, pas à pas, boucle
-// ---------------------------------------------------------------
-function lancer() {
-  if (enMarche) return;
-  if (!grille.some((l) => l.includes(1))) {
-    message("La grille est vide : dessinez des cellules ou cliquez sur « Au hasard ».");
-    return;
-  }
-  if (defi && defi.phase === "fini") { message("Le défi est terminé : quittez-le pour rejouer."); return; }
-  commencerCourse();
-  enMarche = true;
-  message("");
-  reinitialiserSignatures();
-  $("btn-lecture").textContent = "Pause";
-  boucle();
-}
-
-async function pasSuivant() {
-  if (requeteEnCours) return false;
-  if (defi && defi.phase === "fini") { message("Le défi est terminé : quittez-le pour rejouer."); return false; }
-  if (defi && !compter(grille)) { message("Placez au moins une cellule."); return false; }
-  commencerCourse();
-  requeteEnCours = true;
-  try {
-    const d = await calculerSuivante();
-    sauverEtat();
-    precedente = grille;
-    grille = d.grille;
-    generation += 1;
-    populations.push(d.vivantes);
-    if (populations.length > MAX_POINTS) populations.shift();
-    redessiner();
-    if (!d.en_vie) {
-      message(`Plus aucune cellule vivante à la génération ${generation}.`);
-      finDeDefi(defi && { gagne: false, texte: "Plus aucune cellule vivante." });
-      arreter();
-      return false;
-    }
-    const periode = verifierRepetition();
-    if (defi && defi.phase === "course") {
-      const verdict = evaluerDefi(d.vivantes, periode);
-      if (verdict) { finDeDefi(verdict); arreter(); return false; }
-    }
-    if (periode !== null) {
-      const arret = $("opt-arret").checked;
-      message(periode === 1
-        ? `Grille stable à la génération ${generation}.`
-        : `Oscillation de période ${periode} détectée à la génération ${generation}.`);
-      if (arret) { arreter(); return false; }
-    }
-    return true;
-  } catch (e) {
-    message(e.message, true);
-    arreter();
-    return false;
-  } finally {
-    requeteEnCours = false;
-  }
-}
-
-function delai() {
-  return 1100 - $("vitesse").value * 100;   // vitesse 1..10 -> 1000..100 ms
-}
-
-async function boucle() {
-  if (!enMarche) return;
-  const ok = await pasSuivant();
-  if (ok && enMarche) minuteur = setTimeout(boucle, delai());
-}
-
-function arreter() {
-  enMarche = false;
-  clearTimeout(minuteur);
-  $("btn-lecture").textContent = "Lancer";
-}
-
-function message(texte, erreur = false) {
-  const m = $("message");
-  m.textContent = texte;
-  m.classList.toggle("erreur", erreur);
-}
-
-// ---------------------------------------------------------------
-// Dessiner à la souris / au doigt
-// ---------------------------------------------------------------
-// Case (ligne, colonne) sous la souris ou le doigt, ou null si on est en dehors.
-function caseSousPointeur(e) {
-  const r = canvas.getBoundingClientRect();
-  const c = Math.floor((e.clientX - r.left) / tailleCase);
-  const l = Math.floor((e.clientY - r.top) / tailleCase);
-  if (l < 0 || c < 0 || l >= grille.length || c >= grille[0].length) return null;
-  return [l, c];
-}
-
-let traitSauve = false;
-function peindre(e) {
-  const pos = caseSousPointeur(e);
-  if (!pos) return;
-  const [l, c] = pos;
-  if (grille[l][c] === valeurPinceau) return;
-    if (defi) {
-    if (defi.phase !== "placement") { message("Le défi est en cours : on ne peut plus modifier la grille."); return; }
-    if (valeurPinceau === 1 && compter(grille) >= DEFIS[defi.id].maxCellules) {
-      message(`Limite atteinte : ${DEFIS[defi.id].maxCellules} cellules au maximum pour ce défi.`, true);
-      return;
-    }
-  }
-  if (!traitSauve) { sauverEtat(); traitSauve = true; }
-  grille[l][c] = valeurPinceau;
-  modifie();                  // une modification manuelle efface la surbrillance
-  redessiner();
-}
-
-let enTrainDePeindre = false;
-canvas.addEventListener("pointerdown", (e) => {
-  const pos = caseSousPointeur(e);
-  if (!pos) return;
-  enTrainDePeindre = true;
-  traitSauve = false;
-  canvas.setPointerCapture(e.pointerId);
-  valeurPinceau = grille[pos[0]][pos[1]] === 1 ? 0 : 1;   // inverse la case cliquée
-  peindre(e);
-});
-canvas.addEventListener("pointermove", (e) => { if (enTrainDePeindre) peindre(e); });
-canvas.addEventListener("pointerup", () => { enTrainDePeindre = false; });
-
-// ---------------------------------------------------------------
-// Historique (annuler / rétablir)
-// ---------------------------------------------------------------
-function instantane() {
-  return {
-    grille: copier(grille), precedente: precedente ? copier(precedente) : null,
-    generation, populations: populations.slice(),
-  };
-}
-
-function restaurer(e) {
-  grille = copier(e.grille);
-  precedente = e.precedente ? copier(e.precedente) : null;
-  generation = e.generation;
-  populations = e.populations.slice();
-  $("colonnes").value = grille[0].length;
-  $("lignes").value = grille.length;
-  reinitialiserSignatures();
-}
-
-// À appeler AVANT de modifier la grille : garde l'état actuel pour pouvoir revenir.
-function sauverEtat() {
-  motifPose = null;
-  if (!grille.length) return;
-  historique.push(instantane());
-  if (historique.length > MAX_HISTORIQUE) historique.shift();
-  futur = [];
-  majBoutonsHistorique();
-}
-
-function annulerAction() {
-  if (defi) { message("Annuler est désactivé pendant un défi."); return; }
-  if (!historique.length) return;
-  arreter();
-  futur.push(instantane());
-  restaurer(historique.pop());
-  motifPose = null;
-  message("");
-  redessiner();
-  majBoutonsHistorique();
-}
-
-function refaireAction() {
-  if (defi) { message("Rétablir est désactivé pendant un défi."); return; }
-  if (!futur.length) return;
-  arreter();
-  historique.push(instantane());
-  restaurer(futur.pop());
-  motifPose = null;
-  message("");
-  redessiner();
-  majBoutonsHistorique();
-}
-
-function majBoutonsHistorique() {
-  $("btn-annuler").disabled = defi !== null || historique.length === 0;
-  $("btn-refaire").disabled = defi !== null || futur.length === 0;
-}
-// ---------------------------------------------------------------
 // Défis
 // ---------------------------------------------------------------
+// evalue(vivantes, periode, generations) renvoie un verdict ou null (la partie continue).
+// periode : null si la grille ne s'est pas répétée, sinon 1 (stable), 2, 3...
 const DEFIS = {
   "longue-vie": {
     titre: "Longue vie", maxCellules: 8,
@@ -623,7 +722,7 @@ const DEFIS = {
 
 const VERROUILLES_PENDANT_DEFI = [
   "btn-alea", "btn-taille", "colonnes", "lignes", "bords", "regle", "regle-texte",
-  "btn-importer", "btn-charger",
+  "btn-importer", "btn-importer-rle", "btn-charger",
 ];
 
 function majVerrous() {
@@ -650,6 +749,7 @@ async function demarrerDefi() {
   if (defi) { quitterDefi(); return; }
   const id = $("defi-choix").value;
   arreter();
+  // Le défi se joue sur 30 x 20, bords en murs, règle de Conway.
   $("colonnes").value = 30;
   $("lignes").value = 20;
   $("bords").value = "murs";
@@ -670,15 +770,6 @@ function quitterDefi() {
   majVerrous();
   message("");
   redessiner();
-}
-
-function commencerCourse() {
-  if (defi && defi.phase === "placement") {
-    defi.phase = "course";
-    defi.genDepart = generation;
-    defi.cellulesDepart = compter(grille);
-    majDefiInfo();
-  }
 }
 
 function evaluerDefi(vivantes, periode) {
@@ -703,81 +794,101 @@ function finDeDefi(verdict) {
 }
 
 // ---------------------------------------------------------------
-// Boutons
+// Boutons et clavier
 // ---------------------------------------------------------------
 $("btn-lecture").addEventListener("click", () => (enMarche ? arreter() : lancer()));
 $("btn-pas").addEventListener("click", () => { arreter(); pasSuivant(); });
-$("btn-alea").addEventListener("click", () => nouvelleGrille("aleatoire"));
 $("btn-annuler").addEventListener("click", annulerAction);
 $("btn-refaire").addEventListener("click", refaireAction);
+$("btn-alea").addEventListener("click", () => nouvelleGrille("aleatoire"));
 $("btn-vider").addEventListener("click", () => {
   if (defi && defi.phase !== "placement") { message("Le défi est en cours : quittez-le pour vider la grille."); return; }
   nouvelleGrille("vide");
 });
 $("btn-taille").addEventListener("click", () => nouvelleGrille("vide"));
+$("btn-rotation").addEventListener("click", pivoterMotifPose);
+$("bords").addEventListener("change", () => { reinitialiserSignatures(); message(""); });
+$("regle").addEventListener("change", changerRegleDepuisListe);
+$("regle-texte").addEventListener("input", changerRegleDepuisTexte);
+$("opt-age").addEventListener("change", redessiner);
+$("opt-sombre").addEventListener("change", (e) => appliquerTheme(e.target.checked));
+$("zoom").addEventListener("input", redessiner);
 $("btn-lien").addEventListener("click", copierLien);
 $("btn-png").addEventListener("click", () => canvas.toBlob((b) => telecharger(b, "jeu-de-la-vie.png")));
 $("btn-export-json").addEventListener("click", () => telecharger(etatEnJSON(), "jeu-de-la-vie.json", "application/json"));
+$("btn-export-rle").addEventListener("click", () =>
+  telecharger(encoderRLE(grille, regleCourante() ? regleCourante().texte : REGLE_CONWAY_TEXTE), "jeu-de-la-vie.rle", "text/plain"));
 $("btn-sauver").addEventListener("click", sauvegarderIci);
 $("btn-charger").addEventListener("click", chargerSauvegarde);
 $("btn-importer").addEventListener("click", () => $("fichier").click());
-$("btn-defi").addEventListener("click", demarrerDefi);
-$("defi-choix").addEventListener("change", majDefiInfo);
 $("fichier").addEventListener("change", async (e) => {
   const fichier = e.target.files[0];
   e.target.value = "";
   if (fichier) importerTexte(await fichier.text());
 });
+$("btn-importer-rle").addEventListener("click", () => importerTexte($("zone-rle").value));
+$("btn-defi").addEventListener("click", demarrerDefi);
+$("defi-choix").addEventListener("change", majDefiInfo);
 
-// Pose un motif de la bibliothèque (motifs.js) au centre de la grille.
-function poserMotif(id) {
-  const motif = BIBLIOTHEQUE.find((m) => m.id === id);
-  if (!motif) return;
-  arreter();
-  const lignes = lignesDuMotif(motif);
-  const h = lignes.length, w = lignes[0].length;
-  if (h > grille.length || w > grille[0].length) {
-    message(`Ce motif fait ${w} x ${h} : agrandissez la grille pour le poser.`, true);
-    return;
-  }
-  const l0 = Math.floor((grille.length - h) / 2);
-  const c0 = Math.floor((grille[0].length - w) / 2);
-  const essai = copier(grille);
-  lignes.forEach((ligne, i) => ligne.forEach((v, j) => { if (v) essai[l0 + i][c0 + j] = 1; }));
-  if (defi) {
-    if (defi.phase !== "placement") { message("Le défi est en cours : on ne peut plus modifier la grille."); return; }
-    if (compter(essai) > DEFIS[defi.id].maxCellules) {
-      message(`Ce motif dépasse la limite de ${DEFIS[defi.id].maxCellules} cellules du défi.`, true);
-      return;
-    }
-  }
-  sauverEtat();
-  grille = essai;
-  modifie();
-  message("");
-  redessiner();
-}
-
+// Choisir un motif dans la liste le pose tout de suite au centre de la grille.
 $("motif").addEventListener("change", (e) => {
   const id = e.target.value;
   e.target.value = "";
   if (id) poserMotif(id);
 });
 
-// Coller un lien de partage dans l'onglet déjà ouvert : seul le « # » change, la page ne se recharge pas.
-window.addEventListener("hashchange", () => { if (grille.length && !defi) chargerDepuisLien(); });
+// Entrée dans un champ de taille = bouton « Appliquer ».
+for (const id of ["colonnes", "lignes"]) {
+  $(id).addEventListener("keydown", (e) => { if (e.key === "Enter") $("btn-taille").click(); });
+}
+
+// Après une action à la souris, le contrôle perd le focus : sinon la touche Espace ou les flèches
+// agiraient sur ce contrôle (cocher une case, bouger un curseur) au lieu des raccourcis du jeu.
+let viaSouris = false;
+document.addEventListener("pointerdown", () => { viaSouris = true; }, true);
+document.addEventListener("keydown", () => { viaSouris = false; }, true);
+document.addEventListener("click", (e) => {
+  if (e.detail > 0 && e.target.closest("button")) e.target.closest("button").blur();
+});
+document.addEventListener("change", (e) => {
+  if (viaSouris && e.target.matches("select, input[type=checkbox], input[type=range]")) e.target.blur();
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.target.closest("input, select, textarea, button")) return;
+  const ctrl = e.ctrlKey || e.metaKey;
+  const touche = e.key.toLowerCase();
+  if (ctrl && touche === "z" && !e.shiftKey) { e.preventDefault(); annulerAction(); }
+  else if (ctrl && (touche === "y" || (touche === "z" && e.shiftKey))) { e.preventDefault(); refaireAction(); }
+  else if (ctrl || e.altKey) return;
+  else if (e.key === " ") { e.preventDefault(); enMarche ? arreter() : lancer(); }
+  else if (e.key === "ArrowRight") { e.preventDefault(); arreter(); pasSuivant(); }
+  else if (e.key === "ArrowLeft") { e.preventDefault(); annulerAction(); }
+  else if (touche === "r" && !defi) nouvelleGrille("aleatoire");
+  else if (touche === "c") $("btn-vider").click();
+});
 
 window.addEventListener("resize", () => grille.length && redessiner());
+// Coller un lien de partage dans l'onglet déjà ouvert : seul le « # » change, la page ne se recharge pas.
+window.addEventListener("hashchange", () => { if (grille.length) chargerDepuisLien(); });
 
-$("zoom").addEventListener("input", redessiner);
-$("regle").addEventListener("change", changerRegleDepuisListe);
-$("regle-texte").addEventListener("input", changerRegleDepuisTexte);
-
-// Démarrage : on charge les règles du serveur, puis une grille au hasard.
+// ---------------------------------------------------------------
+// Démarrage
+// ---------------------------------------------------------------
 async function demarrer() {
+  const theme = stockageLire("iana-theme");
+  const sombre = theme ? theme === "sombre" : window.matchMedia("(prefers-color-scheme: dark)").matches;
+  document.documentElement.dataset.theme = sombre ? "sombre" : "clair";
+  $("opt-sombre").checked = sombre;
+  lireCouleurs();
+
+  for (const m of BIBLIOTHEQUE) $("motif").add(new Option(m.nom, m.id));
   for (const [id, d] of Object.entries(DEFIS)) $("defi-choix").add(new Option(d.titre, id));
   await chargerRegles();
-  await nouvelleGrille("aleatoire");
+  majDefiInfo();
+  majBoutonsHistorique();
+
+  if (!chargerDepuisLien()) await nouvelleGrille("aleatoire");
   historique = [];
   majBoutonsHistorique();
 }
