@@ -1,16 +1,20 @@
 """
 Serveur web du jeu de la vie (Flask).
 
-Il réutilise tel quel le "backend" de main.py :
-creer_grille, creer_grille_alea, generation_suivante, jeu.
+Il réutilise le "backend" de main.py :
+creer_grille, creer_grille_alea, generation_suivante (avec bords toriques
+et règle B/S au choix), jeu.
 
 Lancer :  python app.py   puis ouvrir http://127.0.0.1:5000
 """
 
 from flask import Flask, jsonify, request
 
+import os
+
 from main import (REGLES_PREDEFINIES, creer_grille, creer_grille_alea,
                   generation_suivante, jeu, parse_regle)
+
 app = Flask(__name__, static_folder="static", static_url_path="/static")
 
 TAILLE_MIN = 3
@@ -78,7 +82,8 @@ def liste_regles():
 
 @app.post("/api/suivante")
 def suivante():
-    """Corps JSON : {"grille": [[0,1,...], ...]} -> génération suivante."""
+    """Corps JSON : {"grille": [[0,1,...], ...], "torique": false, "regle": "B3/S23"}
+    -> génération suivante. "torique" et "regle" sont facultatifs."""
     donnees = request.get_json(silent=True) or {}
     grille = donnees.get("grille")
     if not grille_valide(grille):
@@ -94,8 +99,6 @@ def suivante():
 
 
 if __name__ == "__main__":
+    # En local : python app.py. Sur un hébergeur, le port est donné par la variable PORT.
     port = int(os.environ.get("PORT", 5000))
-    if "PORT" in os.environ:
-        app.run(host="0.0.0.0", port=port)
-    else:
-        app.run(debug=True, host="127.0.0.1", port=port)
+    app.run(debug=os.environ.get("PORT") is None, host="0.0.0.0" if os.environ.get("PORT") else "127.0.0.1", port=port)
