@@ -97,4 +97,6 @@ version creuse) et les routes de l'API.
 
 ## Mise en ligne
 
-Ce projet est déployé en ligne et est accessible à l'adresse suivante : 
+Ce projet est déployé en ligne et est accessible à l'adresse suivante : https://projet-iana.onrender.com/
+
+Pour en savoir plus sur ce projet, nous vous invitons à lire le rapport se trouvant à l'adresse suivante : https://docs.google.com/document/d/1Vye3WVdxBIf_6MDvKZbuSru95nspFIRGYF1ShdEK_So/edit?usp=sharing
